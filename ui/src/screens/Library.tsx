@@ -11,7 +11,7 @@ const PAGE = 60
 const OUTCOMES = [['', 'All'], ['win', 'Wins'], ['loss', 'Losses'], ['draw', 'Draws']] as const
 
 export function Library() {
-  const { tell, settings, libraryVersion } = useStore()
+  const { tell, settings, libraryVersion, leaving, removeSoon } = useStore()
   const [text, setText] = useState('')
   const [outcome, setOutcome] = useState('')
   const [unreviewed, setUnreviewed] = useState(false)
@@ -44,10 +44,8 @@ export function Library() {
       tell(message(e), true)
     }
   }
-  const remove = async (id: number) => {
-    await backend.deleteGame(id).catch((e) => tell(message(e), true))
-    void load()
-  }
+  const remove = ({ id, game }: Row) => removeSoon(`game ${id}`, `Deleted ${game.white} – ${game.black}.`, () => backend.deleteGame(id))
+  const shown = games.filter((g) => !leaving.includes(`game ${g.id}`))
   const filtered = Boolean(text || outcome || unreviewed)
   return (
     <div className="page">
@@ -59,7 +57,7 @@ export function Library() {
           <div className="choice">{OUTCOMES.map(([v, label]) => <button key={v} aria-pressed={outcome === v} onClick={() => setOutcome(v)}>{label}</button>)}</div>
           <div className="choice"><button aria-pressed={unreviewed} onClick={() => setUnreviewed(!unreviewed)}>Not reviewed</button></div>
         </div>
-        <div className="games">{games.map((g) => <GameRow key={g.id} row={g} onDelete={() => void remove(g.id)} />)}</div>
+        <div className="games">{shown.map((g) => <GameRow key={g.id} row={g} onDelete={() => remove(g)} />)}</div>
         {total === 0 && <p className="quiet" style={{ padding: '24px 12px' }}>{filtered ? 'No games match. Try a shorter search or clear the filters.' : 'Sync an account or open a PGN file to fill your library.'}</p>}
         {total !== null && games.length < total && <button className="btn" style={{ marginTop: 14 }} onClick={() => void load(games.length)}>Show more games</button>}
       </section>

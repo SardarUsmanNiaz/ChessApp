@@ -115,12 +115,14 @@ fn a_repertoire_line_becomes_one_card_for_each_of_your_moves() {
     // A different choice in a known position replaces the old one: a repertoire has one answer.
     let other: Vec<String> = ["e2e4", "c7c5", "c2c3"].map(String::from).to_vec();
     assert_eq!(lib.add_line("white", &other, "Alapin", 5).unwrap(), 1);
+    // What followed the old choice goes with it: those positions can no longer come up.
     let cards = lib.cards(CardKind::Opening).unwrap();
-    assert_eq!(cards.len(), 3);
+    let mut answers: Vec<&str> = cards.iter().map(|c| c.answer_san.as_str()).collect();
+    answers.sort();
+    assert_eq!(answers, ["c3", "e4"]);
     assert!(cards.iter().any(|c| c.answer_san == "c3" && c.line == ["e2e4", "c7c5"]));
-    assert!(!cards.iter().any(|c| c.answer_san == "Nf3"));
     lib.delete_card(cards[0].id).unwrap();
-    assert_eq!(lib.cards(CardKind::Opening).unwrap().len(), 2);
+    assert_eq!(lib.cards(CardKind::Opening).unwrap().len(), 1);
 }
 
 #[test]

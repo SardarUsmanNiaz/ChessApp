@@ -122,6 +122,8 @@ pub struct Card {
     pub idea: String,
     pub game_id: Option<i64>,
     pub schedule: Schedule,
+    /// Recalled often enough to count as known by heart.
+    pub learned: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
@@ -197,6 +199,7 @@ pub struct Insights {
 const CARD_COLUMNS: &str = "id, side, fen, chess960, line, answer_uci, answer_san, played_san, win_before, note, idea, game_id, level, lapses, due_day";
 
 fn read_card(r: &Row) -> rusqlite::Result<Card> {
+    let schedule = Schedule { level: r.get(12)?, lapses: r.get(13)?, due_day: r.get(14)? };
     Ok(Card {
         id: r.get(0)?,
         side: r.get(1)?,
@@ -210,7 +213,8 @@ fn read_card(r: &Row) -> rusqlite::Result<Card> {
         note: r.get(9)?,
         idea: r.get(10)?,
         game_id: r.get(11)?,
-        schedule: Schedule { level: r.get(12)?, lapses: r.get(13)?, due_day: r.get(14)? },
+        schedule,
+        learned: schedule.is_learned(),
     })
 }
 
@@ -334,6 +338,7 @@ impl Library {
     }
 
     /// Adds the player's moves along a line from the start position to their repertoire.
+    /// A new answer replaces the old one, along with everything that followed from it.
     pub fn add_line(&mut self, side: &str, moves: &[String], name: &str, today: i64) -> Result<usize, String> {
         let change = self.db.transaction().map_err(fail)?;
         let mut position = Position::startpos();
@@ -344,6 +349,21 @@ impl Library {
             if (i % 2 == 0) != (side == "white") {
                 continue;
             }
+            let key = position_key(&before);
+            let old: Option<(String, String)> = change
+                .query_row(
+                    "SELECT line, answer_uci FROM cards WHERE kind = 'opening' AND side = ?1 AND position = ?2 AND answer_uci != ?3",
+                    params![side, key, played.uci],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()
+                .map_err(fail)?;
+            if let Some((line, answer)) = old {
+                let gone = format!("{line} {answer}").trim().to_string();
+                change
+                    .execute("DELETE FROM cards WHERE kind = 'opening' AND side = ?1 AND line LIKE ?2 || ' %'", params![side, gone])
+                    .map_err(fail)?;
+            }
             added += change
                 .execute(
                     "INSERT INTO cards (kind, side, position, fen, chess960, line, answer_uci, answer_san, note, due_day)
@@ -352,7 +372,7 @@ impl Library {
                          line = excluded.line, answer_uci = excluded.answer_uci, answer_san = excluded.answer_san,
                          note = excluded.note, level = 0, due_day = excluded.due_day
                      WHERE answer_uci != excluded.answer_uci",
-                    params![side, position_key(&before), before.fen(), moves[..i].join(" "), played.uci, played.san, name, today],
+                    params![side, key, before.fen(), moves[..i].join(" "), played.uci, played.san, name, today],
                 )
                 .map_err(fail)?;
         }
@@ -389,7 +409,7 @@ impl Library {
         Ok(CardCounts {
             due: cards.iter().filter(|c| c.schedule.due_day <= today).count() as u32,
             total: cards.len() as u32,
-            learned: cards.iter().filter(|c| c.schedule.is_learned()).count() as u32,
+            learned: cards.iter().filter(|c| c.learned).count() as u32,
         })
     }
 

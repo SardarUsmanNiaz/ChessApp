@@ -13,8 +13,9 @@ import type { Card, CardCounts, CardKind, Practice, Puzzle, Side } from '../lib/
 import { usePuzzle } from '../lib/usePuzzle'
 import { PracticeTable } from '../parts/PuzzleTable'
 import { Match, type MatchSetup } from './Play'
+import { prepareLine, Repertoire } from './Repertoire'
 
-export type Session = { kind: 'puzzles'; theme: string | null } | { kind: 'cards'; cards: CardKind } | { kind: 'drill'; match: MatchSetup }
+export type Session = { kind: 'puzzles'; theme: string | null } | { kind: 'cards'; cards: CardKind } | { kind: 'repertoire' } | { kind: 'drill'; match: MatchSetup }
 
 /** Below this much uncertainty a rating means something. */
 const SETTLED = 110
@@ -30,6 +31,7 @@ export function Train() {
   const leave = () => setSession(null)
   if (session?.kind === 'puzzles') return <Puzzles key={session.theme} theme={session.theme} onLeave={leave} />
   if (session?.kind === 'cards') return <Cards key={session.cards} kind={session.cards} onLeave={leave} />
+  if (session?.kind === 'repertoire') return <Repertoire onLeave={leave} onPractise={() => setSession({ kind: 'cards', cards: 'opening' })} />
   if (session?.kind === 'drill') {
     const { match } = session
     return <Match key={match.started} match={match} onLeave={leave} onAgain={() => setSession({ kind: 'drill', match: drillMatch(match.drill!) })} />
@@ -38,7 +40,7 @@ export function Train() {
 }
 
 function Menu({ onStart }: { onStart: (s: Session) => void }) {
-  const { tell, openTree, setTab } = useStore()
+  const { tell } = useStore()
   const [practice, setPractice] = useState<Practice | null>(null)
   const [mistakes, setMistakes] = useState<CardCounts | null>(null)
   const [openings, setOpenings] = useState<CardCounts | null>(null)
@@ -46,11 +48,6 @@ function Menu({ onStart }: { onStart: (s: Session) => void }) {
     Promise.all([backend.practice(), backend.cardCounts('mistake'), backend.cardCounts('opening')])
       .then(([p, m, o]) => { setPractice(p); setMistakes(m); setOpenings(o) }, (e) => tell(message(e), true))
   }, [tell])
-  const buildRepertoire = () => {
-    openTree(newTree(), 0)
-    setTab('openings')
-    tell('Play your moves, then choose “Add to repertoire”. Flip the board to prepare for Black.')
-  }
   if (!practice || !mistakes || !openings) return null
   const record = new Map(practice.themes.map(([id, solved, all]) => [id, { solved, all }]))
   // The weakest theme with enough attempts to mean something.
@@ -78,7 +75,7 @@ function Menu({ onStart }: { onStart: (s: Session) => void }) {
           <p>{mistakes.total ? (mistakes.due ? `${mistakes.due} ready to try again.` : 'All done for today. They come back when you are about to forget.') : 'Review a game and the moves that went wrong appear here.'}</p>
           {mistakes.total > 0 && <Meter part={mistakes.learned} whole={mistakes.total} label={`${mistakes.learned} of ${mistakes.total} fixed for good`} />}
         </button>
-        <button className="path" onClick={() => (openings.due ? onStart({ kind: 'cards', cards: 'opening' }) : buildRepertoire())}>
+        <button className="path" onClick={() => (openings.total ? onStart({ kind: 'repertoire' }) : prepareLine())}>
           <h2>Your openings</h2>
           <p>{openings.total ? (openings.due ? `${openings.due} positions to recall.` : 'All recalled for today.') : 'Play a line on the board and add it to your repertoire.'}</p>
           {openings.total > 0 && <Meter part={openings.learned} whole={openings.total} label={`${openings.learned} of ${openings.total} known by heart`} />}

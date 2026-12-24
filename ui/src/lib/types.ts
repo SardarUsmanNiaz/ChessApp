@@ -134,7 +134,7 @@ export type CardKind = 'mistake' | 'opening'
 export interface Card {
   id: number; side: Side; fen: string; chess960: boolean; line: string[]
   answerUci: string; answerSan: string; playedSan: string | null; winBefore: number | null
-  note: string; idea: string; gameId: number | null; schedule: Schedule
+  note: string; idea: string; gameId: number | null; schedule: Schedule; learned: boolean
 }
 export interface CardCounts { due: number; total: number; learned: number }
 export interface Practice {

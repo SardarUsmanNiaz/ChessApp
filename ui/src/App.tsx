@@ -75,7 +75,7 @@ export function App() {
       </nav>
       <main className="screen" key={screen}><Current /></main>
       {searching && <Palette onClose={() => setSearching(false)} />}
-      {notice && <div className={`notice ${notice.bad ? 'bad' : ''}`} role="status">{notice.text}</div>}
+      {notice && <div className={`notice ${notice.bad ? 'bad' : ''}`} role="status">{notice.text}{notice.undo && <button onClick={notice.undo}>Undo</button>}</div>}
     </div>
   )
 }

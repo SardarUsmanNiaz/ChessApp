@@ -32,7 +32,9 @@ export const SITES: Record<Site, string> = { chesscom: 'Chess.com', lichess: 'Li
 interface Store {
   settings: Settings
   screen: Screen
-  notice: { text: string; bad: boolean } | null
+  notice: { text: string; bad: boolean; undo?: () => void } | null
+  /** Things on their way out, hidden from lists while they can still be brought back. */
+  leaving: string[]
   tree: GameTree
   at: number
   row: GameRow | null
@@ -53,7 +55,9 @@ interface Store {
   stopBatch: () => void
   change: (part: Partial<Settings>) => void
   go: (screen: Screen) => void
-  tell: (text: string, bad?: boolean) => void
+  tell: (text: string, bad?: boolean, undo?: () => void) => void
+  /** Hides something at once and really removes it when the chance to undo has passed. */
+  removeSoon: (key: string, text: string, remove: () => Promise<unknown>) => void
   select: (at: number) => void
   setTree: (tree: GameTree, at: number) => void
   setReview: (review: Review | null) => void
@@ -69,12 +73,16 @@ export type Tab = 'review' | 'analysis' | 'openings'
 /** Enough to find every real mistake; a single review goes deeper. */
 const QUICK_NODES = 250_000
 
+/** How long a removal can be undone, in milliseconds. */
+const UNDO = 6000
+
 let noticeTimer: ReturnType<typeof setTimeout>
 
 export const useStore = create<Store>((set, get) => ({
   settings: DEFAULTS,
   screen: 'home',
   notice: null,
+  leaving: [],
   // Filled in by `load`, once the rules are ready.
   tree: { headers: [], chess960: false, nodes: [], result: '*', warnings: [] },
   at: 0,
@@ -144,10 +152,26 @@ export const useStore = create<Store>((set, get) => ({
     backend.setSetting('settings', JSON.stringify(settings)).catch((e) => get().tell(message(e), true))
   },
   go: (screen) => set({ screen }),
-  tell: (text, bad = false) => {
+  tell: (text, bad = false, undo) => {
     clearTimeout(noticeTimer)
-    set({ notice: { text, bad } })
-    noticeTimer = setTimeout(() => set({ notice: null }), bad ? 7000 : 3500)
+    set({ notice: { text, bad, undo } })
+    noticeTimer = setTimeout(() => set({ notice: null }), undo ? UNDO : bad ? 7000 : 3500)
+  },
+  removeSoon: (key, text, remove) => {
+    if (get().leaving.includes(key)) return
+    set((s) => ({ leaving: [...s.leaving, key] }))
+    const show = () => set((s) => ({ leaving: s.leaving.filter((k) => k !== key) }))
+    const timer = setTimeout(() => {
+      remove().then(
+        () => {
+          set((s) => ({ libraryVersion: s.libraryVersion + 1 }))
+          // Lists need a moment to read again; until then the row must stay hidden.
+          setTimeout(show, 1000)
+        },
+        (e) => { show(); get().tell(message(e), true) },
+      )
+    }, UNDO)
+    get().tell(text, false, () => { clearTimeout(timer); show(); set({ notice: null }) })
   },
   select: (at) => set({ at }),
   setTree: (tree, at) => set({ tree, at }),

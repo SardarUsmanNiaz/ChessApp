@@ -10,7 +10,7 @@ import { Teaser } from '../parts/Teaser'
 const OPERA = { fen: '4kb1r/p2B1ppp/4qn2/4p1B1/4P3/1Q6/PPP2PPP/2KR4 b k - 0 15', moves: ['f6d7', 'b3b8', 'd7b8', 'd1d8'] }
 
 export function Home() {
-  const { go, tell, openGame, setPractice, libraryVersion } = useStore()
+  const { go, tell, openGame, setPractice, libraryVersion, leaving } = useStore()
   const [puzzle, setPuzzle] = useState<Puzzle | null>(null)
   const [games, setGames] = useState<Row[] | null>(null)
   const load = useCallback(() => {
@@ -57,7 +57,7 @@ export function Home() {
       </div>
       <section>
         <div className="row" style={{ marginBottom: 8 }}><h2 className="grow">Latest games</h2><button className="btn plain" onClick={() => go('library')}>All games</button></div>
-        <div className="games">{games.map((g) => <GameRow key={g.id} row={g} />)}</div>
+        <div className="games">{games.filter((g) => !leaving.includes(`game ${g.id}`)).map((g) => <GameRow key={g.id} row={g} />)}</div>
       </section>
       <Accounts />
     </div>
