@@ -1,12 +1,15 @@
+import { getVersion } from '@tauri-apps/api/app'
 import { ask, open, save } from '@tauri-apps/plugin-dialog'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import type { CSSProperties, ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { backend, message } from '../lib/backend'
 import { sounds } from '../lib/sound'
 import { useStore, type Settings as Values } from '../lib/store'
 
 export function Settings() {
   const { settings, change, tell, load } = useStore()
+  const [version, setVersion] = useState('')
+  useEffect(() => { getVersion().then(setVersion, () => {}) }, [])
   const backUp = async () => {
     const path = await save({ defaultPath: `Tabiya ${new Date().toISOString().slice(0, 10)}.backup`, filters: [{ name: 'Library backup', extensions: ['backup'] }] })
     if (path) backend.backUp(path).then(() => tell('Backup saved.'), (e) => tell(message(e), true))
@@ -53,8 +56,10 @@ export function Settings() {
       </section>
       <p className="faint" style={{ maxWidth: '68ch' }}>
         Analysis by Stockfish 19, free software under the GPL (<button style={{ textDecoration: 'underline' }} onClick={() => void openUrl('https://github.com/official-stockfish/Stockfish/tree/sf_19')}>source code</button>).
-        Human-like play by Maia-2 from the University of Toronto. Openings from Lichess. Pieces by Maurizio Monge, Colin M.L. Burnett, Alexis Luengas and RhosGFX.
+        Human-like play by Maia-2 from the University of Toronto. Openings from Lichess. Pieces by Maurizio Monge, Colin M.L. Burnett (CC BY-SA 3.0), Alexis Luengas and RhosGFX.
+        {' '}<button style={{ textDecoration: 'underline' }} onClick={() => void backend.showNotices().catch((e) => tell(message(e), true))}>All licences</button>
       </p>
+      {version && <p className="faint">Tabiya {version}</p>}
     </div>
   )
 }

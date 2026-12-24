@@ -51,6 +51,8 @@ export const backend = {
   insights: () => invoke<Insights>('insights'),
   backUp: (path: string) => invoke<void>('back_up', { path }),
   restore: (path: string) => invoke<void>('restore', { path }),
+  openedFile: () => invoke<string | null>('opened_file'),
+  showNotices: () => invoke<void>('show_notices'),
   setting: (key: string) => invoke<string | null>('get_setting', { key }),
   setSetting: (key: string, value: string) => invoke<void>('set_setting', { key, value }),
 }

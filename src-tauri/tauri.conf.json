@@ -6,8 +6,14 @@
   "build": {
     "frontendDist": "../ui/dist",
     "devUrl": "http://localhost:5173",
-    "beforeDevCommand": { "script": "npm run dev", "cwd": "../ui" },
-    "beforeBuildCommand": { "script": "npm run wasm && npm run build", "cwd": "../ui" }
+    "beforeDevCommand": {
+      "script": "npm run dev",
+      "cwd": "../ui"
+    },
+    "beforeBuildCommand": {
+      "script": "npm run wasm && npm run build && node ../scripts/notices.mjs",
+      "cwd": "../ui"
+    }
   },
   "app": {
     "windows": [
@@ -29,12 +35,40 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
     "resources": {
       "../resources/engine/": "engine/",
       "../resources/models/": "models/",
-      "../resources/data/": "data/"
+      "../resources/data/": "data/",
+      "../resources/THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt"
+    },
+    "publisher": "Tabiya",
+    "category": "BoardGame",
+    "shortDescription": "Understand your chess",
+    "longDescription": "Review your games, train on your own mistakes and play opponents that feel human.",
+    "fileAssociations": [
+      {
+        "ext": [
+          "pgn"
+        ],
+        "name": "Chess game",
+        "description": "Chess game",
+        "role": "Editor"
+      }
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico"
+      }
     }
   }
 }

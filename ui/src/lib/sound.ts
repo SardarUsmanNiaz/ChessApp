@@ -4,19 +4,25 @@ let context: AudioContext | null = null
 let output: GainNode | null = null
 let volume = 0.7
 
+/** Room for sounds that overlap; the curve below brings the level back. */
+const HEADROOM = 0.5
+// Rounds off peaks instead of letting them crackle. A compressor would remember what came
+// before: its first sounds after launch come out muffled.
+const SOFT = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) / HEADROOM))
+
 export function setVolume(value: number) {
   volume = value
-  if (output) output.gain.value = value
+  if (output) output.gain.value = value * HEADROOM
 }
 
 function studio(): [AudioContext, GainNode] {
   if (!context || !output) {
     context = new AudioContext({ latencyHint: 'interactive' })
     output = context.createGain()
-    output.gain.value = volume
-    const limiter = context.createDynamicsCompressor()
-    limiter.threshold.value = -8
-    output.connect(limiter).connect(context.destination)
+    output.gain.value = volume * HEADROOM
+    const soften = context.createWaveShaper()
+    soften.curve = SOFT
+    output.connect(soften).connect(context.destination)
   }
   if (context.state === 'suspended') void context.resume()
   return [context, output]

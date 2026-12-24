@@ -1,6 +1,10 @@
+import { listen } from '@tauri-apps/api/event'
+import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { ChartSpline, House, Library as Books, Microscope, Search, Settings as Cog, Swords, Target } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { backend } from './lib/backend'
+import { openFile } from './lib/files'
 import { START_FEN } from './lib/rules'
 import { useStore, type Screen } from './lib/store'
 import { newTree } from './lib/tree'
@@ -57,6 +61,16 @@ export function App() {
     system.addEventListener('change', apply)
     return () => system.removeEventListener('change', apply)
   }, [settings.theme, settings.board])
+
+  // Game files arrive by double-click in Windows, or by being dropped on the window.
+  useEffect(() => {
+    void backend.openedFile().then((path) => path && openFile(path), () => {})
+    const opened = listen<string>('open-file', (e) => void openFile(e.payload))
+    const dropped = getCurrentWebview().onDragDropEvent(({ payload }) => {
+      if (payload.type === 'drop' && payload.paths[0]) void openFile(payload.paths[0])
+    })
+    return () => { for (const stop of [opened, dropped]) void stop.then((f) => f()) }
+  }, [])
 
   const Current = SCREENS[screen]
   const visit = (place: Screen) => {

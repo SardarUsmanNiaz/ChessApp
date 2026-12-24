@@ -9,7 +9,7 @@ use chess_services::online::Online;
 use chess_services::training::Puzzles;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use tokio::sync::watch;
 
 pub struct App {
@@ -25,39 +25,72 @@ pub struct App {
     online: Online,
     engine_path: PathBuf,
     maia_path: PathBuf,
+    notices_path: PathBuf,
+    /// A file the app was started with, until the interface has asked for it.
+    opened: Mutex<Option<String>>,
+}
+
+/// The PGN file named on the command line, as when one is opened from Windows Explorer.
+fn pgn_in(arguments: impl IntoIterator<Item = String>) -> Option<String> {
+    arguments.into_iter().skip(1).find(|a| commands::is_pgn(a))
+}
+
+fn prepare(app: &tauri::App, elsewhere: Option<PathBuf>) -> Result<App, Box<dyn std::error::Error>> {
+    let data = match elsewhere {
+        Some(folder) => folder,
+        None => app.path().app_data_dir()?,
+    };
+    std::fs::create_dir_all(&data)?;
+    let resources = app.path().resource_dir()?;
+    Ok(App {
+        library: Mutex::new(Library::open(&data.join("library.db"))?),
+        analysis: tokio::sync::Mutex::new(None),
+        stop_analysis: Mutex::new(watch::channel(false).0),
+        opponent: tokio::sync::Mutex::new(None),
+        maia: Arc::new(Mutex::new(None)),
+        stop_review: Mutex::new(watch::channel(false).0),
+        puzzles: Mutex::new(Puzzles::open(&resources.join("data").join("puzzles.db"))?),
+        online: Online::new()?,
+        engine_path: resources.join("engine").join("stockfish.exe"),
+        maia_path: resources.join("models").join("maia2-rapid.onnx"),
+        notices_path: resources.join("THIRD-PARTY-NOTICES.txt"),
+        opened: Mutex::new(pgn_in(std::env::args())),
+    })
 }
 
 fn main() {
-    let result = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+    // Set to keep the library somewhere else: on a USB stick, or apart from it when testing.
+    let elsewhere = std::env::var_os("TABIYA_DATA").map(PathBuf::from);
+    let mut builder = tauri::Builder::default();
+    if elsewhere.is_none() {
+        // Opening the app again brings its window forward. Another library may have its own window.
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, arguments, _| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
                 let _ = window.set_focus();
             }
-        }))
+            if let Some(path) = pgn_in(arguments) {
+                let _ = app.emit("open-file", path);
+            }
+        }));
+    }
+    let result = builder
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .setup(|app| {
-            // Set to keep the library somewhere else: on a USB stick, or apart from it when testing.
-            let data = match std::env::var_os("TABIYA_DATA") {
-                Some(folder) => PathBuf::from(folder),
-                None => app.path().app_data_dir()?,
+        .setup(move |app| {
+            match prepare(app, elsewhere) {
+                Ok(state) => app.manage(state),
+                Err(problem) => {
+                    // There is no window yet to show this in.
+                    rfd::MessageDialog::new()
+                        .set_level(rfd::MessageLevel::Error)
+                        .set_title("Tabiya could not start")
+                        .set_description(format!("{problem}\n\nInstalling Tabiya again keeps your library and usually puts this right."))
+                        .show();
+                    std::process::exit(1);
+                }
             };
-            std::fs::create_dir_all(&data)?;
-            let resources = app.path().resource_dir()?;
-            app.manage(App {
-                library: Mutex::new(Library::open(&data.join("library.db"))?),
-                analysis: tokio::sync::Mutex::new(None),
-                stop_analysis: Mutex::new(watch::channel(false).0),
-                opponent: tokio::sync::Mutex::new(None),
-                maia: Arc::new(Mutex::new(None)),
-                stop_review: Mutex::new(watch::channel(false).0),
-                puzzles: Mutex::new(Puzzles::open(&resources.join("data").join("puzzles.db"))?),
-                online: Online::new()?,
-                engine_path: resources.join("engine").join("stockfish.exe"),
-                maia_path: resources.join("models").join("maia2-rapid.onnx"),
-            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -94,10 +127,26 @@ fn main() {
             commands::insights,
             commands::back_up,
             commands::restore,
+            commands::opened_file,
+            commands::show_notices,
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {
         eprintln!("Tabiya could not start: {e}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pgn_in;
+
+    #[test]
+    fn a_game_file_is_found_among_the_arguments() {
+        let run = |list: &[&str]| pgn_in(list.iter().map(|a| a.to_string()));
+        assert_eq!(run(&["tabiya.exe", "C:\\Games\\my games.PGN"]).as_deref(), Some("C:\\Games\\my games.PGN"));
+        assert_eq!(run(&["tabiya.exe"]), None);
+        assert_eq!(run(&["tabiya.exe", "--flag", "photo.png"]), None);
+        assert_eq!(run(&["renamed.pgn"]), None); // the program itself is not a game
     }
 }

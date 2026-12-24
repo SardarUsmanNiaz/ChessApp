@@ -250,7 +250,7 @@ pub async fn import_pgn(app: State<'_, App>, text: String, user: Option<String>)
     Ok(Imported { added, found: games.len(), problems })
 }
 
-fn is_pgn(path: &str) -> bool {
+pub fn is_pgn(path: &str) -> bool {
     std::path::Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case("pgn") || e.eq_ignore_ascii_case("txt"))
 }
 
@@ -407,4 +407,15 @@ pub fn back_up(app: State<App>, path: std::path::PathBuf) -> Answer<()> {
 #[tauri::command]
 pub fn restore(app: State<App>, path: std::path::PathBuf) -> Answer<()> {
     library(&app).restore(&path)
+}
+
+/// The game file the app was opened with, once.
+#[tauri::command]
+pub fn opened_file(app: State<App>) -> Option<String> {
+    app.opened.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
+#[tauri::command]
+pub fn show_notices(app: State<App>) -> Answer<()> {
+    tauri_plugin_opener::open_path(&app.notices_path, None::<&str>).map_err(|e| format!("The licences could not be opened: {e}"))
 }
