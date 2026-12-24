@@ -6,6 +6,12 @@ A free chess app for Windows that helps you understand your own games. It is nam
 
 ![Reviewing a game](docs/review.png)
 
+## Get it
+
+**[Download Sessa Chess for Windows](https://github.com/SardarUsmanNiaz/Sessa-Chess/releases/latest/download/Sessa-Chess-setup.exe)** (162 MB, Windows 10 and 11, 64-bit). It needs no account and no administrator rights.
+
+Windows may say it protected your PC, because the app is new and not signed with a paid certificate. Choose **More info**, then **Run anyway**. What is new in each version is on the [releases page](https://github.com/SardarUsmanNiaz/Sessa-Chess/releases).
+
 ## What it does
 
 - **Game review.** Accuracy, move classes, key moments, and the reason behind most mistakes, played out on the board. Then a chance to find the better move yourself. Reasons are only given when they can be checked on the board or in the engine's line.
