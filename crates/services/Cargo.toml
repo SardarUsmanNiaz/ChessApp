@@ -13,4 +13,4 @@ cozy-chess = { version = "0.3.4", features = ["std"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 ort = "=2.0.0-rc.15"
 reqwest = { version = "0.13", features = ["json", "stream", "gzip"] }
-rusqlite = { version = "0.44", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["backup", "bundled"] }

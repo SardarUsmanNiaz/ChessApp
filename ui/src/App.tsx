@@ -1,26 +1,48 @@
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { House, Library as Books, Microscope, Settings as Cog, Swords } from 'lucide-react'
-import { useEffect } from 'react'
+import { ChartSpline, House, Library as Books, Microscope, Search, Settings as Cog, Swords, Target } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { START_FEN } from './lib/rules'
 import { useStore, type Screen } from './lib/store'
 import { newTree } from './lib/tree'
 import { Logo } from './parts/Logo'
 import { Game } from './screens/Game'
+import { Palette, openPasted } from './parts/Palette'
 import { Home } from './screens/Home'
+import { Insights } from './screens/Insights'
 import { Library } from './screens/Library'
 import { Play } from './screens/Play'
 import { Settings } from './screens/Settings'
+import { Train } from './screens/Train'
 
 const PLACES: [Screen, string, typeof House][] = [
   ['home', 'Home', House],
   ['play', 'Play', Swords],
   ['game', 'Board', Microscope],
+  ['train', 'Train', Target],
   ['library', 'Games', Books],
+  ['insights', 'Insights', ChartSpline],
 ]
-const SCREENS = { home: Home, play: Play, game: Game, library: Library, settings: Settings }
+const SCREENS = { home: Home, play: Play, game: Game, library: Library, train: Train, insights: Insights, settings: Settings }
 
 export function App() {
   const { screen, go, notice, settings } = useStore()
+  const [searching, setSearching] = useState(false)
+  useEffect(() => {
+    const typing = (e: Event) => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
+    const press = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearching((s) => !s) }
+      else if ((e.ctrlKey || e.metaKey) && /^[1-6]$/.test(e.key)) { e.preventDefault(); visit(PLACES[+e.key - 1]![0]) }
+    }
+    // Pasting anywhere opens the position or game.
+    const paste = (e: ClipboardEvent) => {
+      const text = e.clipboardData?.getData('text') ?? ''
+      if (typing(e) || !text.trim()) return
+      if (!openPasted(text)) useStore.getState().tell('Copy a position (FEN) or a game (PGN) first, then paste.', true)
+    }
+    window.addEventListener('keydown', press)
+    window.addEventListener('paste', paste)
+    return () => { window.removeEventListener('keydown', press); window.removeEventListener('paste', paste) }
+  })
   useEffect(() => {
     const system = window.matchMedia('(prefers-color-scheme: light)')
     const apply = () => {
@@ -48,9 +70,11 @@ export function App() {
         {PLACES.map(([place, label, Icon]) => (
           <button key={place} aria-current={screen === place || undefined} onClick={() => visit(place)}><Icon size={21} strokeWidth={1.8} />{label}</button>
         ))}
-        <button className="end" aria-current={screen === 'settings' || undefined} onClick={() => go('settings')}><Cog size={21} strokeWidth={1.8} />Settings</button>
+        <button className="end" onClick={() => setSearching(true)} title="Ctrl+K"><Search size={21} strokeWidth={1.8} />Search</button>
+        <button aria-current={screen === 'settings' || undefined} onClick={() => go('settings')}><Cog size={21} strokeWidth={1.8} />Settings</button>
       </nav>
       <main className="screen" key={screen}><Current /></main>
+      {searching && <Palette onClose={() => setSearching(false)} />}
       {notice && <div className={`notice ${notice.bad ? 'bad' : ''}`} role="status">{notice.text}</div>}
     </div>
   )

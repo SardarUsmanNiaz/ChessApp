@@ -2,7 +2,7 @@
 //! explanations. Everything stated here is checked against the board or the engine lines.
 use crate::accuracy::{Division, Phase, Score, divide, game_accuracy, move_accuracy};
 use crate::position::{Outcome, Position};
-use crate::tactics::{Motif, Target, exchange, join, line_result, motifs, piece_name, sacrifice};
+use crate::tactics::{captured, Motif, Target, exchange, join, line_result, motifs, piece_name, sacrifice};
 use cozy_chess::{Color, Piece};
 use serde::{Deserialize, Serialize};
 
@@ -79,6 +79,9 @@ pub struct ReviewedMove {
     pub accuracy: f64,
     pub best_uci: Option<String>,
     pub best_san: Option<String>,
+    /// How play goes on after the best move, itself included.
+    #[serde(default)]
+    pub best_line: Vec<String>,
     pub explanation: Explanation,
 }
 
@@ -207,6 +210,7 @@ impl Context<'_> {
             accuracy: move_accuracy(win_before, win_before - loss),
             best_uci: shown_best.map(|m| self.before.uci(m)),
             best_san: shown_best.map(|m| self.before.san(m)),
+            best_line: self.lines.first().filter(|_| shown_best.is_some()).map(|l| l.pv.iter().take(8).cloned().collect()).unwrap_or_default(),
             explanation: self.explain(class, win_before, win_after),
         })
     }
@@ -222,16 +226,17 @@ impl Context<'_> {
         }
         let runner_up = self.lines.get(1).map(|l| l.score.win_chance_for(side));
         if let Some(second) = runner_up.filter(|_| loss <= 2.0) {
-            if win_after >= 50.0 && second < 90.0 && sacrifice(self.before, self.uci).is_some() {
+            if win_after >= 55.0 && second < 90.0 && sacrifice(self.before, self.uci).is_some() {
                 return MoveClass::Brilliant;
             }
             // A great move is hard to find and decides something: every alternative must
             // fail to keep the win, or the balance.
+            let takes = self.before.parse_uci(self.uci).is_ok_and(|mv| captured(self.before, mv).is_some());
             let obvious = self.recapture
-                || choices < 3
+                || choices < 4
                 || matches!(self.scores.1, Score::Won(_))
-                || exchange(self.before, self.uci) > 0;
-            if is_best && win_before - second >= 10.0 && second < 75.0 && win_after >= 35.0 && !obvious {
+                || takes && exchange(self.before, self.uci) >= 0;
+            if is_best && win_before - second >= 10.0 && second < 75.0 && win_after >= 45.0 && !obvious {
                 return MoveClass::Great;
             }
         }

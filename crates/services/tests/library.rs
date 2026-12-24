@@ -108,3 +108,25 @@ fn imports_pgn_files_with_whatever_details_they_have() {
     assert_eq!(lib.add(&games, None).unwrap(), 2);
     assert_eq!(lib.add(&games_from_pgn(&text.replace('\n', "\r\n")).0, None).unwrap(), 0);
 }
+
+#[test]
+fn a_backup_holds_everything_and_can_replace_a_library() {
+    let folder = std::env::temp_dir().join(format!("chess-backup-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let (live, copy) = (folder.join("library.db"), folder.join("copy.db"));
+    let mut lib = Library::open(&live).unwrap();
+    lib.add(&chesscom(), Some("PlayerA")).unwrap();
+    lib.back_up(&copy).unwrap();
+    lib.back_up(&copy).unwrap(); // an older backup may be replaced
+    lib.delete(lib.list(&all()).unwrap().0[0].id).unwrap();
+    assert_eq!(lib.list(&all()).unwrap().1, 2);
+    lib.restore(&copy).unwrap();
+    assert_eq!(lib.list(&all()).unwrap().1, 3);
+
+    let junk = folder.join("junk.db");
+    std::fs::write(&junk, "not a library at all, but long enough to look at").unwrap();
+    assert!(lib.restore(&junk).is_err());
+    assert_eq!(lib.list(&all()).unwrap().1, 3, "a bad file changes nothing");
+    drop(lib);
+    std::fs::remove_dir_all(&folder).unwrap();
+}

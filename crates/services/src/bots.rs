@@ -1,9 +1,12 @@
 //! Human-like opponents: Maia-2 predicts what a player of a given rating would play.
+use crate::engine::Limit;
 use chess_core::Position;
+use chess_core::review::EngineLine;
 use cozy_chess::{Color, Piece, Square};
 use ort::environment::Environment;
 use ort::session::{Session, builder::GraphOptimizationLevel};
 use ort::value::Tensor;
+use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::LazyLock;
@@ -122,6 +125,81 @@ fn encode(p: &Position) -> Vec<f32> {
         planes[17 * SQUARES + seen(square)] = 1.0;
     }
     planes
+}
+
+/// What a bot is fond of, and when it takes care. Every value is a multiplier; 1 changes nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Style {
+    pub checks: f32,
+    pub captures: f32,
+    /// How loosely it plays in the opening and endgame, compared with the middlegame.
+    pub opening: f32,
+    pub endgame: f32,
+}
+
+impl Default for Style {
+    fn default() -> Self {
+        Self { checks: 1.0, captures: 1.0, opening: 1.0, endgame: 1.0 }
+    }
+}
+
+impl Style {
+    /// Bends a prediction towards the moves this bot likes.
+    pub fn apply(&self, p: &Position, moves: &[(String, f32)]) -> Vec<(String, f32)> {
+        let legal = p.legal_moves();
+        let liking = |uci: &str| {
+            let Some(m) = legal.iter().find(|m| m.uci == uci) else { return 1.0 };
+            (if m.check { self.checks } else { 1.0 }) * (if m.capture { self.captures } else { 1.0 })
+        };
+        let bent: Vec<f32> = moves.iter().map(|(uci, p)| p * liking(uci)).collect();
+        let total = bent.iter().sum::<f32>().max(f32::MIN_POSITIVE);
+        moves.iter().zip(bent).map(|((uci, _), p)| (uci.clone(), p / total)).collect()
+    }
+
+    pub fn temperature(&self, p: &Position, base: f32) -> f32 {
+        let b = p.board();
+        let pieces = (b.occupied() & !(b.pieces(Piece::King) | b.pieces(Piece::Pawn))).len();
+        base * if pieces <= 6 { self.endgame } else if p.ply() < 16 { self.opening } else { 1.0 }
+    }
+}
+
+/// How many positions the engine may look at to spot blunders on a careful bot's behalf.
+pub const LOOK: Limit = Limit::Nodes(15_000);
+pub const LOOK_LINES: u32 = 8;
+/// Moves the engine did not list are taken to be this much worse than the last one it did,
+/// since outright blunders are among them.
+const UNLISTED: f64 = 15.0;
+
+/// Makes moves less likely the more winning chances they give away. At 0 care nothing changes;
+/// at 0.1 a move that loses 10 points becomes about a third as likely.
+pub fn careful(moves: &[(String, f32)], lines: &[EngineLine], side: Color, care: f32) -> Vec<(String, f32)> {
+    let chances: Vec<(&String, f64)> = lines.iter().filter_map(|l| Some((l.pv.first()?, l.score.win_chance_for(side)))).collect();
+    let best = chances.iter().map(|c| c.1).fold(0.0, f64::max);
+    let worst = chances.iter().map(|c| c.1).fold(best, f64::min);
+    let loss = |uci: &String| best - chances.iter().find(|c| c.0 == uci).map_or(worst - UNLISTED, |c| c.1);
+    let bent: Vec<f32> = moves.iter().map(|(uci, p)| if chances.is_empty() { *p } else { p * (-care * loss(uci) as f32).exp() }).collect();
+    let total = bent.iter().sum::<f32>().max(f32::MIN_POSITIVE);
+    moves.iter().zip(bent).map(|((uci, _), p)| (uci.clone(), p / total)).collect()
+}
+
+/// A bot that plays like a person: how strong, how loose, what it likes and how carefully it checks.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+pub struct Human {
+    pub rating: u32,
+    pub temperature: f32,
+    #[serde(default)]
+    pub style: Style,
+    #[serde(default)]
+    pub care: f32,
+}
+
+impl Human {
+    /// Chooses among the moves a person might play. `lines` may be empty for a bot without care.
+    pub fn pick(&self, p: &Position, moves: &[(String, f32)], lines: &[EngineLine], roll: f32) -> Option<String> {
+        let liked = self.style.apply(p, moves);
+        choose(&careful(&liked, lines, p.turn(), self.care), self.style.temperature(p, self.temperature), roll)
+    }
 }
 
 /// Picks a move. Low temperatures favour the likeliest move, high ones add variety.

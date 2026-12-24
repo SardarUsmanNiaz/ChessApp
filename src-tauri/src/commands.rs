@@ -1,11 +1,14 @@
 use crate::App;
-use chess_core::review::{Review, ReviewInput, review};
+use chess_core::rating::Rating;
+use chess_core::review::{EngineLine, Review, ReviewInput, review};
 use chess_core::{Position, openings};
-use chess_services::bots::{Maia, choose};
+use chess_services::bots::{Human, LOOK, LOOK_LINES, Maia};
 use chess_services::engine::{Engine, Limit, Setup, Snapshot};
 use chess_services::library::{Filter, GameRow, Library, games_from_pgn};
 use chess_services::review_job::{Effort, analyse_game};
+use chess_services::online::{Endgame, Masters};
 use chess_services::sync::{Client, ImportedGame};
+use chess_services::training::{Card, CardCounts, CardKind, Explored, Insights, Progress as Practice, Puzzle};
 use serde::{Deserialize, Serialize};
 use std::sync::MutexGuard;
 use std::time::{Duration, Instant};
@@ -77,7 +80,7 @@ pub struct Progress {
 
 /// Reviews a whole game, and stores the result when the game is in the library.
 #[tauri::command]
-pub async fn review_game(app: State<'_, App>, setup: Setup, nodes: u64, game_id: Option<i64>, progress: Channel<Progress>) -> Answer<Review> {
+pub async fn review_game(app: State<'_, App>, setup: Setup, nodes: u64, game_id: Option<i64>, now: i64, progress: Channel<Progress>) -> Answer<Review> {
     fresh_stop(&app.stop_analysis);
     let stop = fresh_stop(&app.stop_review);
     let mut positions = vec![Position::from_fen(&setup.fen, setup.chess960)?];
@@ -101,7 +104,9 @@ pub async fn review_game(app: State<'_, App>, setup: Setup, nodes: u64, game_id:
     let result = review(&input)?;
     if let Some(id) = game_id {
         let data = serde_json::to_string(&result).map_err(|e| e.to_string())?;
-        library(&app).save_review(id, &data, result.white.accuracy, result.black.accuracy)?;
+        let mut library = library(&app);
+        library.save_review(id, &data, result.white.accuracy, result.black.accuracy)?;
+        library.learn_from(id, &result, day(now))?;
     }
     Ok(result)
 }
@@ -114,47 +119,65 @@ pub fn cancel_review(app: State<App>) {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Mind {
-    /// Plays like a person of this rating.
-    Human { rating: u32, temperature: f32 },
+    /// Plays like a person.
+    Human(Human),
     /// Stockfish held to a rating, or at full strength.
     Engine { rating: Option<u32> },
+}
+
+/// What the opponents' engine is asked to do.
+enum Ask {
+    /// The best few moves, at full strength.
+    Look,
+    Move(Option<u32>),
+}
+
+async fn ask_opponent(app: &App, setup: &Setup, ask: Ask) -> Answer<(Vec<EngineLine>, Option<String>)> {
+    let mut slot = app.opponent.lock().await;
+    if slot.is_none() {
+        *slot = Some(Engine::start(&app.engine_path, 1, 64).await?);
+    }
+    let engine = slot.as_mut().ok_or("The chess engine is not running.")?;
+    let never = watch::channel(false).1;
+    let work = async {
+        let rating = if let Ask::Move(rating) = ask { rating } else { None };
+        engine.set_option("UCI_LimitStrength", if rating.is_some() { "true" } else { "false" }).await?;
+        if let Some(rating) = rating {
+            engine.set_option("UCI_Elo", &rating.clamp(1320, 3190).to_string()).await?;
+        }
+        match ask {
+            Ask::Look => engine.analyse(setup, LOOK, LOOK_LINES, never, |_| {}).await.map(|s| (s.lines, None)),
+            Ask::Move(_) => engine.best_move(setup, Limit::Millis(700), never).await.map(|m| (vec![], Some(m))),
+        }
+    };
+    let found = work.await;
+    if found.is_err() {
+        *slot = None; // start afresh next time
+    }
+    found
 }
 
 #[tauri::command]
 pub async fn bot_move(app: State<'_, App>, setup: Setup, mind: Mind, opponent: u32) -> Answer<String> {
     let position = setup.position()?;
-    match mind {
-        Mind::Human { rating, temperature } => {
-            let (maia, path) = (app.maia.clone(), app.maia_path.clone());
-            let think = move || {
-                let mut slot = maia.lock().unwrap_or_else(|e| e.into_inner());
-                if slot.is_none() {
-                    *slot = Some(Maia::load(&path)?);
-                }
-                let maia = slot.as_mut().ok_or("The bot model is not loaded.")?;
-                let prediction = maia.predict(&position, rating, opponent)?;
-                choose(&prediction.moves, temperature, rand::random()).ok_or("The bot has no legal move.".to_string())
-            };
-            tauri::async_runtime::spawn_blocking(think).await.map_err(|e| e.to_string())?
-        }
+    let human = match mind {
         Mind::Engine { rating } => {
-            let mut slot = app.opponent.lock().await;
-            if slot.is_none() {
-                *slot = Some(Engine::start(&app.engine_path, 1, 64).await?);
-            }
-            let engine = slot.as_mut().ok_or("The chess engine is not running.")?;
-            engine.set_option("UCI_LimitStrength", if rating.is_some() { "true" } else { "false" }).await?;
-            if let Some(rating) = rating {
-                engine.set_option("UCI_Elo", &rating.clamp(1320, 3190).to_string()).await?;
-            }
-            let never = watch::channel(false).1;
-            let found = engine.best_move(&setup, Limit::Millis(700), never).await;
-            if found.is_err() {
-                *slot = None;
-            }
-            found
+            return ask_opponent(&app, &setup, Ask::Move(rating)).await?.1.ok_or("The bot has no legal move.".into());
         }
-    }
+        Mind::Human(human) => human,
+    };
+    let lines = if human.care > 0.0 { ask_opponent(&app, &setup, Ask::Look).await?.0 } else { vec![] };
+    let (maia, path) = (app.maia.clone(), app.maia_path.clone());
+    let think = move || {
+        let mut slot = maia.lock().unwrap_or_else(|e| e.into_inner());
+        if slot.is_none() {
+            *slot = Some(Maia::load(&path)?);
+        }
+        let maia = slot.as_mut().ok_or("The bot model is not loaded.")?;
+        let seen = maia.predict(&position, human.rating, opponent)?;
+        human.pick(&position, &seen.moves, &lines, rand::random()).ok_or("The bot has no legal move.".to_string())
+    };
+    tauri::async_runtime::spawn_blocking(think).await.map_err(|e| e.to_string())?
 }
 
 #[derive(Serialize)]
@@ -288,4 +311,100 @@ pub fn get_setting(app: State<App>, key: String) -> Answer<Option<String>> {
 #[tauri::command]
 pub fn set_setting(app: State<App>, key: String, value: String) -> Answer<()> {
     library(&app).set_setting(&key, &value)
+}
+
+/// Times from the interface are seconds on the player's own clock, so days turn over at their midnight.
+fn day(now: i64) -> i64 {
+    now.div_euclid(86_400)
+}
+
+/// A puzzle at the player's level that they have not seen lately.
+#[tauri::command]
+pub fn next_puzzle(app: State<App>, theme: Option<String>) -> Answer<Option<Puzzle>> {
+    let (rating, seen) = {
+        let library = library(&app);
+        (library.puzzle_rating()?.rating, library.recent_puzzles(3000)?)
+    };
+    let puzzles = app.puzzles.lock().unwrap_or_else(|e| e.into_inner());
+    puzzles.next(rating.clamp(400.0, 3000.0) as u32, theme.as_deref(), &seen)
+}
+
+#[tauri::command]
+pub fn answer_puzzle(app: State<App>, puzzle: Puzzle, solved: bool, now: i64) -> Answer<Rating> {
+    library(&app).record_puzzle(&puzzle, solved, now)
+}
+
+#[tauri::command]
+pub fn player_rating(app: State<App>) -> Answer<Option<u32>> {
+    library(&app).player_rating()
+}
+
+#[tauri::command]
+pub fn progress(app: State<App>, now: i64) -> Answer<Practice> {
+    library(&app).progress(day(now))
+}
+
+/// Cards of one kind: all of them, or only those due today.
+#[tauri::command]
+pub fn cards(app: State<App>, kind: CardKind, due_only: bool, now: i64) -> Answer<Vec<Card>> {
+    if due_only { library(&app).due_cards(kind, day(now), 40) } else { library(&app).cards(kind) }
+}
+
+#[tauri::command]
+pub fn card_counts(app: State<App>, kind: CardKind, now: i64) -> Answer<CardCounts> {
+    library(&app).card_counts(kind, day(now))
+}
+
+#[tauri::command]
+pub fn answer_card(app: State<App>, id: i64, correct: bool, now: i64) -> Answer<()> {
+    library(&app).answer_card(id, correct, day(now))
+}
+
+#[tauri::command]
+pub fn delete_card(app: State<App>, id: i64) -> Answer<()> {
+    library(&app).delete_card(id)
+}
+
+/// Adds one side's moves along a line to the repertoire, and returns how many are new.
+#[tauri::command]
+pub fn add_line(app: State<App>, side: String, moves: Vec<String>, name: String, now: i64) -> Answer<usize> {
+    if side != "white" && side != "black" {
+        return Err("Choose White or Black.".into());
+    }
+    library(&app).add_line(&side, &moves, &name, day(now))
+}
+
+#[tauri::command]
+pub fn explore(app: State<App>, fen: String, side: Option<String>) -> Answer<Vec<Explored>> {
+    library(&app).explore(&fen, side.as_deref())
+}
+
+#[tauri::command]
+pub async fn masters(app: State<'_, App>, fen: String) -> Answer<Masters> {
+    app.online.masters(&Position::from_fen(&fen, false)?).await
+}
+
+#[tauri::command]
+pub async fn master_game(app: State<'_, App>, id: String) -> Answer<String> {
+    app.online.master_game(&id).await
+}
+
+#[tauri::command]
+pub async fn endgame(app: State<'_, App>, fen: String) -> Answer<Option<Endgame>> {
+    app.online.endgame(&Position::from_fen(&fen, false)?).await
+}
+
+#[tauri::command]
+pub fn insights(app: State<App>) -> Answer<Insights> {
+    library(&app).insights()
+}
+
+#[tauri::command]
+pub fn back_up(app: State<App>, path: std::path::PathBuf) -> Answer<()> {
+    library(&app).back_up(&path)
+}
+
+#[tauri::command]
+pub fn restore(app: State<App>, path: std::path::PathBuf) -> Answer<()> {
+    library(&app).restore(&path)
 }

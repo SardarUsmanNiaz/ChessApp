@@ -1,0 +1,101 @@
+import { useEffect, useState } from 'react'
+import { backend, message } from '../lib/backend'
+import { CLASSES, CLASS_ORDER } from '../lib/classes'
+import { useStore } from '../lib/store'
+import type { Insights as Data, Practice, Tally } from '../lib/types'
+import { Batch } from '../parts/Batch'
+import { Trend } from '../parts/Trend'
+
+const WEAK: Record<string, string> = {
+  fork: 'Forks', pin: 'Pins', skewer: 'Skewers', discoveredAttack: 'Discovered attacks', doubleCheck: 'Double checks',
+  backRankMate: 'Back-rank mates', smotheredMate: 'Smothered mates', checkmate: 'Checkmates', promotion: 'Pawn promotions',
+}
+const played = (t: Tally) => t.wins + t.draws + t.losses
+const points = (t: Tally) => (played(t) ? Math.round(((t.wins + t.draws / 2) / played(t)) * 100) : null)
+
+export function Insights() {
+  const { tell, go, openGame, setPractice, libraryVersion } = useStore()
+  const [data, setData] = useState<Data | null>(null)
+  const [practice, setTraining] = useState<Practice | null>(null)
+  useEffect(() => {
+    Promise.all([backend.insights(), backend.practice()]).then(([d, p]) => { setData(d); setTraining(p) }, (e) => tell(message(e), true))
+  }, [tell, libraryVersion])
+  if (!data || !practice) return null
+  if (!data.games) {
+    return (
+      <div className="page" style={{ maxWidth: 620, paddingTop: '16vh' }}>
+        <header><div><h1>Your patterns will show here</h1><p>Bring in your games and review a few. You will see which phase costs you most, which openings serve you, and what you keep missing.</p></div></header>
+        <div><button className="btn main big" onClick={() => go('library')}>Bring in games</button></div>
+      </div>
+    )
+  }
+  const phases = (['Opening', 'Middlegame', 'Endgame'] as const).map((name, i) => ({ name, value: data.phases[i] ?? null }))
+  const measured = phases.filter((p) => p.value !== null)
+  const worst = measured.length > 1 ? measured.reduce((a, b) => (b.value! < a.value! ? b : a)) : null
+  const moves = data.classes.reduce((n, [, c]) => n + c, 0)
+  const counts = new Map(data.classes)
+  const most = Math.max(1, ...counts.values())
+  return (
+    <div className="page">
+      <header><div>
+        <h1>{worst ? `Your ${worst.name.toLowerCase()} costs you the most` : 'Your play so far'}</h1>
+        <p>From {data.reviewed} reviewed {data.reviewed === 1 ? 'game' : 'games'} of {data.games}. {data.reviewed < 10 && 'Review more to make this reliable.'}</p>
+      </div><Batch /></header>
+      <div className="figures">
+        {phases.map((p) => <div key={p.name}><span className="number">{p.value === null ? '–' : `${Math.round(p.value)}%`}</span><span className="quiet">{p.name} accuracy</span></div>)}
+        <div><span className="number">{points(data.white) === null ? '–' : `${points(data.white)}%`}</span><span className="quiet">Score as White, {played(data.white)} games</span></div>
+        <div><span className="number">{points(data.black) === null ? '–' : `${points(data.black)}%`}</span><span className="quiet">Score as Black, {played(data.black)} games</span></div>
+      </div>
+      {data.accuracy.length > 1 && (
+        <section>
+          <h2>Accuracy, game by game</h2>
+          <Trend unit="%" points={data.accuracy.map((a) => ({ value: a.accuracy, label: a.playedAt ? new Date(a.playedAt * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'No date', open: () => void openGame(a.gameId) }))} />
+        </section>
+      )}
+      <div className="two">
+        {moves > 0 && (
+          <section>
+            <h2>How your moves are judged</h2>
+            <div className="bars">
+              {CLASS_ORDER.filter((c) => counts.get(c)).map((c) => (
+                <div key={c}><span className="cls"><span className={`badge c-${c}`}>{CLASSES[c].symbol}</span>{CLASSES[c].label}</span>
+                  <i className="track"><i style={{ width: `${(counts.get(c)! / most) * 100}%` }} /></i>
+                  <span>{counts.get(c)} <span className="faint">{((counts.get(c)! / moves) * 100).toFixed(1)}%</span></span></div>
+              ))}
+            </div>
+          </section>
+        )}
+        {data.weaknesses.reduce((n, [, c]) => n + c, 0) >= 5 && (
+          <section>
+            <h2>What your errors allow</h2>
+            <div className="bars plain">
+              {data.weaknesses.slice(0, 6).map(([id, n]) => (
+                <div key={id}><span>{WEAK[id] ?? id}</span><i className="track"><i style={{ width: `${(n / data.weaknesses[0]![1]) * 100}%` }} /></i><span>{n}</span></div>
+              ))}
+            </div>
+            <button className="btn" style={{ marginTop: 14 }} onClick={() => { setPractice({ kind: 'cards', cards: 'mistake' }); go('train') }}>Practise your mistakes</button>
+          </section>
+        )}
+      </div>
+      {data.openings.length > 0 && (
+        <section>
+          <h2>Openings</h2>
+          <table className="stats">
+            <thead><tr><th>Opening</th><th>You play</th><th>Games</th><th>Won</th><th>Drawn</th><th>Lost</th><th>Score</th><th>Accuracy</th></tr></thead>
+            <tbody>
+              {data.openings.slice(0, 14).map((o) => (
+                <tr key={o.name + o.side}><td>{o.name}</td><td>{o.side === 'white' ? 'White' : 'Black'}</td><td>{o.games}</td><td>{o.record.wins}</td><td>{o.record.draws}</td><td>{o.record.losses}</td><td>{points(o.record)}%</td><td>{o.accuracy === null ? '–' : `${Math.round(o.accuracy)}%`}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+      {practice.history.length > 1 && (
+        <section>
+          <h2>Puzzle rating</h2>
+          <Trend unit="" points={practice.history.map(([day, value]) => ({ value, label: new Date(day * 86_400_000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' }) }))} />
+        </section>
+      )}
+    </div>
+  )
+}

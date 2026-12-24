@@ -1,5 +1,6 @@
 //! The player's games, reviews and settings, in one SQLite file.
 use crate::sync::{ImportedGame, Source};
+use crate::training::position_key;
 use chess_core::pgn::{parse_game, split_games};
 use chess_core::{Position, openings};
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -38,7 +39,48 @@ const MIGRATIONS: [&str; 1] = ["
         black_accuracy REAL
     );
     CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    -- Every opening move of every game, by position, for the opening tree.
+    CREATE TABLE moves_played (
+        position INTEGER NOT NULL,
+        uci TEXT NOT NULL,
+        game_id INTEGER NOT NULL REFERENCES games (id) ON DELETE CASCADE,
+        PRIMARY KEY (position, uci, game_id)
+    ) WITHOUT ROWID;
+    CREATE INDEX moves_by_game ON moves_played (game_id);
+    CREATE TABLE attempts (
+        id INTEGER PRIMARY KEY,
+        code TEXT NOT NULL,
+        rating INTEGER NOT NULL,
+        themes TEXT NOT NULL,
+        solved INTEGER NOT NULL,
+        rating_after REAL NOT NULL,
+        at INTEGER NOT NULL
+    );
+    CREATE TABLE cards (
+        id INTEGER PRIMARY KEY,
+        kind TEXT NOT NULL,
+        side TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        fen TEXT NOT NULL,
+        chess960 INTEGER NOT NULL,
+        line TEXT NOT NULL,
+        answer_uci TEXT NOT NULL,
+        answer_san TEXT NOT NULL,
+        played_san TEXT,
+        win_before REAL,
+        note TEXT NOT NULL,
+        idea TEXT NOT NULL DEFAULT '',
+        game_id INTEGER REFERENCES games (id) ON DELETE CASCADE,
+        level INTEGER NOT NULL DEFAULT 0,
+        lapses INTEGER NOT NULL DEFAULT 0,
+        due_day INTEGER NOT NULL,
+        UNIQUE (kind, side, position)
+    );
+    CREATE INDEX cards_by_game ON cards (game_id);
 "];
+
+/// How deep the opening tree goes.
+const TREE_PLIES: usize = 30;
 
 const COLUMNS: &str = "g.id, g.source, g.external_id, g.url, g.pgn, g.white, g.black, g.white_rating, g.black_rating,
     g.result, g.ending, g.speed, g.time_control, g.rated, g.played_at, g.user_color, g.eco, g.opening, g.plies,
@@ -72,10 +114,10 @@ pub struct Filter {
 }
 
 pub struct Library {
-    db: Connection,
+    pub(crate) db: Connection,
 }
 
-fn fail(e: rusqlite::Error) -> String {
+pub(crate) fn fail(e: rusqlite::Error) -> String {
     format!("The library could not be read or saved: {e}")
 }
 
@@ -105,6 +147,27 @@ impl Library {
         Ok(Self { db })
     }
 
+    /// Writes a complete copy of the library to a file.
+    pub fn back_up(&self, path: &Path) -> Result<(), String> {
+        self.db.backup("main", path, None::<fn(rusqlite::backup::Progress)>).map_err(fail)
+    }
+
+    /// Replaces everything with a backup, after checking that it really is one.
+    pub fn restore(&mut self, path: &Path) -> Result<(), String> {
+        let not_a_library = |_| "That file is not a backup of this app's library.".to_string();
+        let source = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(not_a_library)?;
+        source.query_row("SELECT COUNT(*) FROM games, settings", [], |_| Ok(())).map_err(not_a_library)?;
+        let version: i64 = source.pragma_query_value(None, "user_version", |r| r.get(0)).map_err(not_a_library)?;
+        if usize::try_from(version).is_ok_and(|v| v > MIGRATIONS.len()) {
+            return Err("That backup was made by a newer version of the app.".into());
+        }
+        drop(source);
+        self.db.restore("main", path, None::<fn(rusqlite::backup::Progress)>).map_err(fail)?;
+        let db = std::mem::replace(&mut self.db, Connection::open_in_memory().map_err(fail)?);
+        *self = Self::prepare(db)?;
+        Ok(())
+    }
+
     /// Adds games that are not in the library yet and returns how many were new.
     pub fn add(&mut self, games: &[ImportedGame], user: Option<&str>) -> Result<usize, String> {
         let change = self.db.transaction().map_err(fail)?;
@@ -117,17 +180,26 @@ impl Library {
                      VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)",
                 )
                 .map_err(fail)?;
+            let mut insert_move = change.prepare("INSERT OR IGNORE INTO moves_played (position, uci, game_id) VALUES (?1, ?2, ?3)").map_err(fail)?;
             for g in games {
                 let is_user = |name: &str| user.is_some_and(|u| u.eq_ignore_ascii_case(name));
                 let color = if is_user(&g.white) { Some("white") } else { is_user(&g.black).then_some("black") };
-                let (plies, opening) = describe(&g.pgn);
-                added += insert
+                let (plies, opening, moves) = describe(&g.pgn);
+                let new = insert
                     .execute(params![
                         g.source.name(), g.external_id, g.url, g.pgn, g.white, g.black, g.white_rating, g.black_rating,
                         g.result, g.ending, g.speed, g.time_control, g.rated, g.played_at, color,
                         opening.map(|o| o.eco), opening.map(|o| o.name), plies
                     ])
                     .map_err(fail)?;
+                if new == 0 {
+                    continue;
+                }
+                added += new;
+                let id = change.last_insert_rowid();
+                for (position, uci) in moves {
+                    insert_move.execute(params![position, uci, id]).map_err(fail)?;
+                }
             }
         }
         change.commit().map_err(fail)?;
@@ -232,21 +304,26 @@ fn read_row(r: &Row) -> rusqlite::Result<GameRow> {
     })
 }
 
-/// The number of moves in a game's main line, and its opening.
-fn describe(pgn: &str) -> (u32, Option<openings::Opening>) {
-    let Ok(tree) = parse_game(pgn) else { return (0, None) };
+/// The number of moves in a game's main line, its opening, and each opening position with the move played there.
+fn describe(pgn: &str) -> (u32, Option<openings::Opening>, Vec<(i64, String)>) {
+    let Ok(tree) = parse_game(pgn) else { return (0, None, vec![]) };
     let line = tree.mainline();
     let plies = line.len().saturating_sub(1) as u32;
-    let Ok(start) = Position::from_fen(&tree.nodes[0].fen, tree.chess960) else { return (plies, None) };
+    let Ok(start) = Position::from_fen(&tree.nodes[0].fen, tree.chess960) else { return (plies, None, vec![]) };
     let mut positions = vec![start];
+    let mut moves = Vec::new();
     for &i in line.iter().skip(1).take(40) {
         let mut next = positions[positions.len() - 1].clone();
+        let key = position_key(&next);
         if next.play_uci(&tree.nodes[i].uci).is_err() {
             break;
         }
+        if !tree.chess960 && moves.len() < TREE_PLIES {
+            moves.push((key, tree.nodes[i].uci.clone()));
+        }
         positions.push(next);
     }
-    (plies, openings::name_game(&positions))
+    (plies, openings::name_game(&positions), moves)
 }
 
 /// Reads the games in a PGN file, with a message for each one that could not be used.
@@ -285,7 +362,7 @@ pub fn games_from_pgn(text: &str) -> (Vec<ImportedGame>, Vec<String>) {
 
 /// FNV-1a over the words of a game, so spacing and line endings do not matter.
 fn fingerprint(text: &str) -> String {
-    let bytes = text.split_whitespace().flat_map(|w| w.bytes().chain([b' ']));
+    let bytes = text.split_whitespace().flat_map(|w| w.bytes().chain(*b" "));
     let hash = bytes.fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
     format!("{hash:016x}")
 }

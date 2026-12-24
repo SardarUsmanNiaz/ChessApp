@@ -68,6 +68,7 @@ export interface ReviewedMove {
   accuracy: number
   bestUci: string | null
   bestSan: string | null
+  bestLine: string[]
   explanation: { text: string; bestText: string | null; motifs: { kind: string }[] }
 }
 
@@ -125,6 +126,40 @@ export interface Filter {
   reviewed?: boolean | null
   limit: number
   offset: number
+}
+
+export interface Puzzle { code: string; fen: string; moves: string[]; rating: number; themes: string[] }
+export interface Schedule { level: number; lapses: number; dueDay: number }
+export type CardKind = 'mistake' | 'opening'
+export interface Card {
+  id: number; side: Side; fen: string; chess960: boolean; line: string[]
+  answerUci: string; answerSan: string; playedSan: string | null; winBefore: number | null
+  note: string; idea: string; gameId: number | null; schedule: Schedule
+}
+export interface CardCounts { due: number; total: number; learned: number }
+export interface Practice {
+  rating: { rating: number; deviation: number }
+  solved: number; attempted: number; streak: number; today: number
+  themes: [string, number, number][]
+  history: [number, number][]
+}
+export interface Explored { uci: string; san: string; white: number; draws: number; black: number }
+export interface MasterGame {
+  id: string; winner: string | null; year: number | null
+  white: { name: string; rating: number | null }; black: { name: string; rating: number | null }
+}
+export interface Masters { moves: Explored[]; topGames: MasterGame[] }
+export interface Endgame {
+  category: string; dtm: number | null; dtz: number | null
+  moves: { uci: string; san: string; category: string; dtm: number | null; dtz: number | null }[]
+}
+export interface Tally { wins: number; draws: number; losses: number }
+export interface Insights {
+  games: number; reviewed: number; white: Tally; black: Tally
+  classes: [MoveClass, number][]; weaknesses: [string, number][]
+  phases: [number | null, number | null, number | null]
+  accuracy: { gameId: number; playedAt: number; accuracy: number }[]
+  openings: { name: string; side: Side; games: number; record: Tally; accuracy: number | null }[]
 }
 
 export interface Theory { names: ({ eco: string; name: string } | null)[]; bookPlies: number }

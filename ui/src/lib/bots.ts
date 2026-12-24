@@ -1,20 +1,24 @@
-import type { Mind } from './backend'
+import type { Mind, Style } from './backend'
 
 export interface Bot { id: string; name: string; rating: number; about: string; piece: string; mind: Mind }
 
-const human = (rating: number, temperature: number): Mind => ({ kind: 'human', rating, temperature })
+const human = (rating: number, temperature: number, care = 0, style: Style = {}): Mind => ({ kind: 'human', rating, temperature, care, style })
 
-/** Up to 2000, bots choose moves the way people of that rating do. Above it, Stockfish is held to a rating. */
+/**
+ * Up to Ingrid, bots choose among the moves people play. `care` is how strictly Stockfish vetoes
+ * blunders on their behalf. The ratings are measured, not guessed: after changing any number,
+ * run `cargo run --release -p chess-services --example calibrate` and compare.
+ */
 export const BOTS: Bot[] = [
-  { id: 'pip', name: 'Pip', rating: 800, about: 'Just learned how the pieces move. Leaves things hanging.', piece: 'wP', mind: human(1000, 1.45) },
-  { id: 'juniper', name: 'Juniper', rating: 1100, about: 'Loves giving check, whether or not it helps.', piece: 'bP', mind: human(1100, 1.1) },
-  { id: 'otto', name: 'Otto', rating: 1300, about: 'Solid openings, then loses the thread.', piece: 'wN', mind: human(1300, 0.95) },
-  { id: 'marisol', name: 'Marisol', rating: 1500, about: 'Spots most two-move tactics. Rushes endgames.', piece: 'bN', mind: human(1500, 0.85) },
-  { id: 'kenji', name: 'Kenji', rating: 1700, about: 'Patient. Punishes loose pieces.', piece: 'wB', mind: human(1700, 0.75) },
-  { id: 'ingrid', name: 'Ingrid', rating: 1900, about: 'A strong club player with few obvious weaknesses.', piece: 'bB', mind: human(1950, 0.6) },
+  { id: 'pip', name: 'Pip', rating: 800, about: 'Just learned how the pieces move. Leaves things hanging.', piece: 'wP', mind: human(1000, 1.03) },
+  { id: 'juniper', name: 'Juniper', rating: 1100, about: 'Loves giving check, whether or not it helps.', piece: 'bP', mind: human(1100, 0.93, 0.01, { checks: 4 }) },
+  { id: 'otto', name: 'Otto', rating: 1300, about: 'Solid openings, then loses the thread.', piece: 'wN', mind: human(1300, 0.9, 0.03, { opening: 0.6, endgame: 1.3 }) },
+  { id: 'marisol', name: 'Marisol', rating: 1500, about: 'Trades whatever can be traded, then plays endgames with care.', piece: 'bN', mind: human(1500, 0.8, 0.045, { captures: 1.8, endgame: 0.7 }) },
+  { id: 'kenji', name: 'Kenji', rating: 1700, about: 'Sharp until the endgame, where patience runs out.', piece: 'wB', mind: human(1700, 0.7, 0.06, { checks: 1.4, endgame: 1.4 }) },
+  { id: 'ingrid', name: 'Ingrid', rating: 1900, about: 'A strong club player with few obvious weaknesses.', piece: 'bB', mind: human(1900, 0.6, 0.067) },
   { id: 'viktor', name: 'Viktor', rating: 2200, about: 'Calculates deeply and rarely slips.', piece: 'wR', mind: { kind: 'engine', rating: 2200 } },
   { id: 'adaeze', name: 'Adaeze', rating: 2600, about: 'Grandmaster strength. Every pawn matters.', piece: 'bQ', mind: { kind: 'engine', rating: 2600 } },
-  { id: 'stockfish', name: 'Stockfish', rating: 3600, about: 'The strongest engine there is, holding nothing back.', piece: 'bK', mind: { kind: 'engine', rating: null } },
+  { id: 'stockfish', name: 'Stockfish', rating: 3600, about: 'The strongest engine there is, holding nothing back.', piece: 'wK', mind: { kind: 'engine', rating: null } },
 ]
 
 export const CLOCKS = [

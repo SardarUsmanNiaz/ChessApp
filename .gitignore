@@ -11,3 +11,4 @@ resources/data/*.db
 Thumbs.db
 .env
 .env.*
+src-tauri/gen/

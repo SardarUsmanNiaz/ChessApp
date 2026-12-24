@@ -56,7 +56,7 @@ pub fn piece_name(piece: Piece) -> &'static str {
     }
 }
 
-fn captured(p: &Position, mv: Move) -> Option<Piece> {
+pub(crate) fn captured(p: &Position, mv: Move) -> Option<Piece> {
     if p.is_en_passant(mv) {
         return Some(Piece::Pawn);
     }
@@ -353,9 +353,10 @@ pub fn sacrifice(p: &Position, uci: &str) -> Option<Piece> {
     if cost - taken < 2 {
         return None;
     }
-    // A piece that was already lost is not being sacrificed.
+    // A piece that was already lost is not being sacrificed. In check, the only free choice is
+    // the piece that moves: anything else in danger was in danger before.
     let origin = if square == p.landing(mv) { mv.from } else { square };
-    let already_attacked = p.board().null_move().is_some_and(|b| winnable(&b, origin) > 0);
+    let already_attacked = p.board().null_move().map_or(square != p.landing(mv), |b| winnable(&b, origin) > 0);
     let could_escape = p.raw_moves().into_iter().any(|m| m.from == origin && m != mv && exchange_move(p, m) >= 0);
     (!already_attacked || could_escape).then(|| p.board().piece_on(origin)).flatten()
 }

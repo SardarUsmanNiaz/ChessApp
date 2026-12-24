@@ -1,5 +1,7 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
-import type { Filter, GameRow, ImportedGame, Limit, Review, Setup, Snapshot, Theory } from './types'
+import type {
+  Card, CardCounts, CardKind, Endgame, Explored, Filter, GameRow, ImportedGame, Insights, Limit, Masters, Practice, Puzzle, Review, Setup, Side, Snapshot, Theory,
+} from './types'
 
 function listen<T>(handler?: (value: T) => void) {
   const channel = new Channel<T>()
@@ -7,14 +9,18 @@ function listen<T>(handler?: (value: T) => void) {
   return channel
 }
 
-export type Mind = { kind: 'human'; rating: number; temperature: number } | { kind: 'engine'; rating: number | null }
+/** Seconds on the player's own clock, so that days of practice turn over at their midnight. */
+const now = () => Math.floor(Date.now() / 1000) - new Date().getTimezoneOffset() * 60
+
+export interface Style { checks?: number; captures?: number; opening?: number; endgame?: number }
+export type Mind = { kind: 'human'; rating: number; temperature: number; care?: number; style?: Style } | { kind: 'engine'; rating: number | null }
 
 export const backend = {
   analyse: (setup: Setup, limit: Limit, multipv: number, onUpdate: (s: Snapshot) => void) =>
     invoke<Snapshot>('analyse', { setup, limit, multipv, updates: listen(onUpdate) }),
   stopAnalysis: () => invoke<void>('stop_analysis'),
   review: (setup: Setup, nodes: number, gameId: number | null, onProgress: (p: { done: number; total: number }) => void) =>
-    invoke<Review>('review_game', { setup, nodes, gameId, progress: listen(onProgress) }),
+    invoke<Review>('review_game', { setup, nodes, gameId, now: now(), progress: listen(onProgress) }),
   cancelReview: () => invoke<void>('cancel_review'),
   botMove: (setup: Setup, mind: Mind, opponent: number) => invoke<string>('bot_move', { setup, mind, opponent }),
   openings: (setup: Setup) => invoke<Theory>('openings_along', { setup }),
@@ -29,6 +35,22 @@ export const backend = {
   writeFile: (path: string, text: string) => invoke<void>('write_text_file', { path, text }),
   sync: (site: string, username: string, onProgress: (added: number) => void) =>
     invoke<number>('sync_games', { site, username, progress: listen(onProgress) }),
+  nextPuzzle: (theme: string | null) => invoke<Puzzle | null>('next_puzzle', { theme }),
+  answerPuzzle: (puzzle: Puzzle, solved: boolean) => invoke<Practice['rating']>('answer_puzzle', { puzzle, solved, now: now() }),
+  playerRating: () => invoke<number | null>('player_rating'),
+  practice: () => invoke<Practice>('progress', { now: now() }),
+  cards: (kind: CardKind, dueOnly: boolean) => invoke<Card[]>('cards', { kind, dueOnly, now: now() }),
+  cardCounts: (kind: CardKind) => invoke<CardCounts>('card_counts', { kind, now: now() }),
+  answerCard: (id: number, correct: boolean) => invoke<void>('answer_card', { id, correct, now: now() }),
+  deleteCard: (id: number) => invoke<void>('delete_card', { id }),
+  addLine: (side: Side, moves: string[], name: string) => invoke<number>('add_line', { side, moves, name, now: now() }),
+  explore: (fen: string, side: Side | null) => invoke<Explored[]>('explore', { fen, side }),
+  masters: (fen: string) => invoke<Masters>('masters', { fen }),
+  masterGame: (id: string) => invoke<string>('master_game', { id }),
+  endgame: (fen: string) => invoke<Endgame | null>('endgame', { fen }),
+  insights: () => invoke<Insights>('insights'),
+  backUp: (path: string) => invoke<void>('back_up', { path }),
+  restore: (path: string) => invoke<void>('restore', { path }),
   setting: (key: string) => invoke<string | null>('get_setting', { key }),
   setSetting: (key: string, value: string) => invoke<void>('set_setting', { key, value }),
 }

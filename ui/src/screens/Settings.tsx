@@ -1,10 +1,22 @@
+import { ask, open, save } from '@tauri-apps/plugin-dialog'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import type { CSSProperties, ReactNode } from 'react'
+import { backend, message } from '../lib/backend'
 import { sounds } from '../lib/sound'
 import { useStore, type Settings as Values } from '../lib/store'
 
 export function Settings() {
-  const { settings, change } = useStore()
+  const { settings, change, tell, load } = useStore()
+  const backUp = async () => {
+    const path = await save({ defaultPath: `Tabiya ${new Date().toISOString().slice(0, 10)}.backup`, filters: [{ name: 'Library backup', extensions: ['backup'] }] })
+    if (path) backend.backUp(path).then(() => tell('Backup saved.'), (e) => tell(message(e), true))
+  }
+  const restore = async () => {
+    const path = await open({ filters: [{ name: 'Library backup', extensions: ['backup'] }] })
+    if (typeof path !== 'string') return
+    const sure = await ask('Everything in your library now is replaced by the backup.', { title: 'Restore this backup?', kind: 'warning', okLabel: 'Restore', cancelLabel: 'Keep my library' })
+    if (sure) backend.restore(path).then(async () => { await load(); tell('Backup restored.') }, (e) => tell(message(e), true))
+  }
   const choose = <K extends keyof Values>(key: K, options: [Values[K], string][]) => (
     <div className="choice" style={{ justifySelf: 'start' }}>
       {options.map(([value, label]) => <button key={label} aria-pressed={settings[key] === value} onClick={() => change({ [key]: value })}>{label}</button>)}
@@ -34,6 +46,11 @@ export function Settings() {
         <span>Your rating <small>Helps bots judge you as an opponent</small></span>
         <input className="field" style={{ width: 110 }} type="number" min={400} max={3000} step={50} value={settings.rating} aria-label="Your rating" onChange={(e) => change({ rating: Math.max(100, +e.target.value || 1200) })} />
       </div>
+      <section>
+        <h2>Your library</h2>
+        <p className="quiet" style={{ margin: '4px 0 12px' }}>Games, reviews and training live on this computer. A backup holds all of it in one file.</p>
+        <div className="row"><button className="btn" onClick={() => void backUp()}>Save a backup</button><button className="btn" onClick={() => void restore()}>Restore a backup</button></div>
+      </section>
       <p className="faint" style={{ maxWidth: '68ch' }}>
         Analysis by Stockfish 19, free software under the GPL (<button style={{ textDecoration: 'underline' }} onClick={() => void openUrl('https://github.com/official-stockfish/Stockfish/tree/sf_19')}>source code</button>).
         Human-like play by Maia-2 from the University of Toronto. Openings from Lichess. Pieces by Maurizio Monge, Colin M.L. Burnett, Alexis Luengas and RhosGFX.

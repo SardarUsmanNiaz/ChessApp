@@ -7,4 +7,7 @@ import './styles/base.css'
 
 await loadRules()
 await useStore.getState().load()
+const { sync } = useStore.getState()
+void sync('chesscom', true)
+void sync('lichess', true)
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)

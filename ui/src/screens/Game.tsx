@@ -3,16 +3,19 @@ import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Download, FlipVer
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Board, type Arrow } from '../board/Board'
 import { backend, message } from '../lib/backend'
+import { asGood } from '../lib/judge'
 import { CLASSES, CLASS_ORDER, ERRORS, scoreText, winChance } from '../lib/classes'
-import { nameLine, viewOf, writePgn } from '../lib/rules'
+import { START_FEN, nameLine, viewOf, writePgn } from '../lib/rules'
 import { sounds, soundForMove } from '../lib/sound'
 import { useStore } from '../lib/store'
 import { addLine, addMove, isMainline, mainline, movesTo, promote, removeFrom } from '../lib/tree'
 import type { Review, ReviewedMove, Side, Theory } from '../lib/types'
+import { Explorer } from '../parts/Explorer'
 import { Graph } from '../parts/Graph'
 import { MoveList } from '../parts/MoveList'
 import { PlayerBar, playerOf } from '../parts/Players'
 import { Rim } from '../parts/Rim'
+import { Tablebase } from '../parts/Tablebase'
 import { useEngine } from '../parts/useEngine'
 
 interface Retry { index: number; state: 'trying' | 'checking' | 'right' | 'wrong'; san?: string }
@@ -102,11 +105,7 @@ export function Game() {
     }
     setRetry({ ...retry!, state: 'checking', san: move.san })
     try {
-      const setup = { fen: tree.nodes[0]!.fen, moves: [...movesTo(tree, at), uci], chess960: tree.chess960 }
-      const found = await backend.analyse(setup, { kind: 'nodes', value: 600_000 }, 1, () => {})
-      const after = found.lines[0] ? winChance(found.lines[0].score) : view.whiteToMove ? 100 : 0
-      const mine = view.whiteToMove ? after : 100 - after
-      const good = target.winBefore - mine <= 3
+      const good = await asGood(node.fen, uci, target.winBefore, tree.chess960)
       ;(good ? sounds.right : sounds.wrong)()
       setRetry({ ...retry!, state: good ? 'right' : 'wrong', san: move.san })
     } catch (e) {
@@ -119,6 +118,15 @@ export function Game() {
     const i = index - 1
     select(main[i]!)
     setRetry({ index: i, state: 'trying' })
+  }
+
+  const learnLine = async () => {
+    try {
+      const added = await backend.addLine(orientation, movesTo(tree, at), opening?.name ?? 'Your line')
+      tell(added ? `${added} ${added === 1 ? 'move' : 'moves'} for ${orientation === 'white' ? 'White' : 'Black'} added. Practise them under Train.` : 'This line is already in your repertoire.')
+    } catch (e) {
+      tell(message(e), true)
+    }
   }
 
   const exportPgn = async () => {
@@ -167,8 +175,8 @@ export function Game() {
       </div>
       <aside className="panel">
         <div className="tabs" role="tablist">
-          {(['review', 'analysis'] as const).map((t) => (
-            <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setRetry(null) }}>{t === 'review' ? 'Review' : 'Analysis'}</button>
+          {(['review', 'analysis', 'openings'] as const).map((t) => (
+            <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setRetry(null) }}>{t[0]!.toUpperCase() + t.slice(1)}</button>
           ))}
           <button className="icon-btn" title="Save as PGN" onClick={exportPgn}><Download size={17} /></button>
         </div>
@@ -182,9 +190,10 @@ export function Game() {
                 : <Verdict move={reviewed} review={review} index={index} tree={tree} at={at} onRetry={beginRetry}
                     onShowBest={() => {
                       const parent = main[index - 1]!
-                      const line = addLine(tree, parent, [reviewed!.bestUci!])
-                      setTree(line.tree, line.id)
-                      setTab('analysis')
+                      const { bestLine, bestUci } = reviewed!
+                      const line = addLine(tree, parent, bestLine.length ? bestLine : [bestUci!])
+                      const first = line.tree.nodes[parent]!.children.find((c) => line.tree.nodes[c]!.uci === bestUci)
+                      setTree(line.tree, first ?? line.id)
                     }}
                     onKey={(i) => show(main[i + 1]!)} onReturn={() => { let id = at; while (!isMainline(tree, id)) id = tree.nodes[id]!.parent!; show(id) }} />}
             {!overview && graph}
@@ -214,7 +223,13 @@ export function Game() {
             })}
           </div>
         )}
-        {!overview && opening && <div className="opening">{opening.name} <span className="faint">{opening.eco}</span></div>}
+        {tab === 'analysis' && !tree.chess960 && <Tablebase fen={node.fen} onPlay={play} />}
+        {!overview && opening && (
+          <div className="opening row"><span className="grow">{opening.name} <span className="faint">{opening.eco}</span></span>
+            {tab === 'openings' && at !== 0 && !tree.chess960 && tree.nodes[0]!.fen === START_FEN && <button className="btn small" onClick={() => void learnLine()}>Add to repertoire</button>}</div>
+        )}
+        {tab === 'openings' && !tree.chess960 && <Explorer fen={node.fen} onPlay={play} />}
+        {tab === 'openings' && tree.chess960 && <p className="quiet pad">Chess960 games start from shuffled positions, so there is no opening theory for them.</p>}
         {!overview && <div className="panel-body"><MoveList tree={tree} at={at} review={review} onPick={show} /></div>}
         <div className="transport">
           <button className="icon-btn" title="Start (Up)" onClick={() => step('first')}><ChevronFirst size={20} /></button>
@@ -305,7 +320,7 @@ function Verdict({ move, review, index, tree, at, onRetry, onShowBest, onKey, on
     return (
       <div className="verdict">
         <h2>{tree.nodes[at]!.san || 'Variation'}</h2>
-        <p className="quiet">You have left the game to explore. The Analysis tab evaluates any position.</p>
+        <p className="quiet">Off the game’s own path. Step forward to follow the line, or try your own moves. Analysis has the engine’s view.</p>
         <div className="actions"><button className="btn" onClick={onReturn}>Back to the game</button></div>
       </div>
     )

@@ -2,5 +2,7 @@
 pub mod bots;
 pub mod engine;
 pub mod library;
+pub mod online;
 pub mod review_job;
 pub mod sync;
+pub mod training;

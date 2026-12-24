@@ -1,4 +1,5 @@
 use chess_core::accuracy::Score::{self, Cp, Mate, Won};
+use chess_core::Position;
 use chess_core::review::{EngineLine, MoveClass, Review, ReviewInput, review};
 
 const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -157,4 +158,34 @@ fn incomplete_analysis_is_an_error_not_a_guess() {
     assert!(review(&input).is_err());
     let input = ReviewInput { moves: vec!["e2e5".into()], lines: vec![vec![l(Cp(0), "e2e4")], vec![l(Cp(0), "e7e5")]], ..input };
     assert!(review(&input).is_err());
+}
+
+/// Real positions from club games, each with the verdict a strong player would give.
+#[test]
+fn praise_is_kept_for_moves_that_earn_it() {
+    use MoveClass::*;
+    for (fen, uci, before, second, after, want, why) in [
+        ("2kr3r/pb4pp/1p1bpq2/2np4/3N1B2/2PP1BP1/P6P/R2QR1K1 w - - 4 20", "d4e6", 90, 20, 90, Brilliant, "a knight for a pawn, and Bg4 will pin the queen"),
+        ("4r3/pb1B3p/1pk5/3p4/3P2Q1/2q3P1/P6P/R5K1 b - - 1 31", "c6c7", 180, -300, 180, Best, "the rook was already lost to the fork"),
+        ("1r6/p5kp/b2p1r2/5n2/2p3R1/2P5/P5BP/3N1RK1 b - - 1 27", "f6g6", 60, -200, 60, Great, "the knight was already attacked, so it is no offer, but nothing else holds"),
+        ("4k2b/p2B4/6p1/P1p1n1P1/2P1R2r/2K5/8/8 b - - 3 44", "e8d7", 190, -200, 60, Best, "a king taking back is no offer"),
+        ("8/8/2P5/1K6/5b2/5k2/R5p1/8 w - - 0 63", "a2g2", 0, -300, 0, Great, "a swap into a draw is no offer, but nothing else stops the pawn"),
+        ("2kq3r/pb4pp/1p1rR3/3p4/6B1/2PP2P1/P3Q2P/R5K1 b - - 3 24", "d6e6", 0, -500, 0, Best, "simply taking a rook"),
+        ("r4rk1/ppp3b1/2np1ppP/4p3/6P1/2PP2q1/PP1KB3/R1BQ3R b - - 0 19", "g7h8", -130, -310, -130, Best, "it does not solve anything"),
+        ("6k1/3b2p1/1p1p1b1p/p1pP1p1q/P1P2P2/1P3KPP/2B2B2/4Q3 w - - 5 32", "f3g2", 10, -150, -10, Best, "one of three ways out of check"),
+        ("8/p4b2/6p1/4k3/2p5/3p4/P4KBP/2N5 w - - 0 43", "f2e3", 270, -230, 270, Great, "the only move that keeps the win"),
+    ] {
+        let sign = if fen.contains(" w ") { 1 } else { -1 };
+        let other = Position::from_fen(fen, false).unwrap().legal_moves().into_iter().find(|m| m.uci != uci).unwrap().uci;
+        let m = one(fen, uci, vec![l(Score::Cp(sign * before), uci), l(Score::Cp(sign * second), &other)], l(Score::Cp(sign * after), ""));
+        assert_eq!(m.class, want, "{}: {why}. {}", m.san, m.explanation.text);
+    }
+}
+
+#[test]
+fn a_better_move_comes_with_the_line_behind_it() {
+    let m = one(START, "f2f3", vec![l(Cp(30), "e2e4 e7e5 g1f3"), l(Cp(25), "d2d4")], l(Cp(-90), "e7e5"));
+    assert_eq!((m.best_san.as_deref(), m.best_line.join(" ").as_str()), (Some("e4"), "e2e4 e7e5 g1f3"));
+    let best = one(START, "e2e4", vec![l(Cp(30), "e2e4 e7e5 g1f3"), l(Cp(25), "d2d4")], l(Cp(30), "e7e5"));
+    assert!(best.best_line.is_empty());
 }

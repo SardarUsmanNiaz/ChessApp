@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Board, type Arrow } from '../board/Board'
 import { backend, message } from '../lib/backend'
 import { BOTS, CLOCKS, thinkingTime, type Bot } from '../lib/bots'
+import type { Drill } from '../lib/drills'
 import { chess960Start, viewOf, writePgn } from '../lib/rules'
 import { sounds, soundForMove } from '../lib/sound'
 import { useStore } from '../lib/store'
@@ -11,7 +12,7 @@ import type { GameTree, Outcome, Side } from '../lib/types'
 import { MoveList } from '../parts/MoveList'
 import { PlayerBar } from '../parts/Players'
 
-interface Match { bot: Bot; side: Side; tree: GameTree; clock: (typeof CLOCKS)[number]; started: number }
+export interface MatchSetup { bot: Bot; side: Side; tree: GameTree; clock: (typeof CLOCKS)[number]; started: number; drill?: Drill }
 interface End { result: string; title: string; reason: string }
 
 const REASONS: Record<Outcome, string> = {
@@ -21,17 +22,17 @@ const REASONS: Record<Outcome, string> = {
 const other = (side: Side): Side => (side === 'white' ? 'black' : 'white')
 
 export function Play() {
-  const [match, setMatch] = useState<Match | null>(null)
+  const [match, setMatch] = useState<MatchSetup | null>(null)
   return match ? <Match key={match.started} match={match} onLeave={() => setMatch(null)} onAgain={() => setMatch(create(match.bot, other(match.side), match.clock, match.tree.chess960))} /> : <Setup onStart={setMatch} />
 }
 
-function create(bot: Bot, side: Side, clock: Match['clock'], chess960: boolean): Match {
+function create(bot: Bot, side: Side, clock: MatchSetup['clock'], chess960: boolean): MatchSetup {
   sounds.start()
   const tree = chess960 ? newTree(chess960Start(Math.floor(Math.random() * 960)), true) : newTree()
   return { bot, side, clock, tree, started: Date.now() }
 }
 
-function Setup({ onStart }: { onStart: (m: Match) => void }) {
+function Setup({ onStart }: { onStart: (m: MatchSetup) => void }) {
   const { settings } = useStore()
   const nearest = BOTS.reduce((a, b) => (Math.abs(b.rating - settings.rating) < Math.abs(a.rating - settings.rating) ? b : a))
   const [bot, setBot] = useState(nearest)
@@ -66,8 +67,8 @@ function Setup({ onStart }: { onStart: (m: Match) => void }) {
   )
 }
 
-function Match({ match, onLeave, onAgain }: { match: Match; onLeave: () => void; onAgain: () => void }) {
-  const { bot, side, clock } = match
+export function Match({ match, onLeave, onAgain }: { match: MatchSetup; onLeave: () => void; onAgain: () => void }) {
+  const { bot, side, clock, drill } = match
   const { settings, tell, openGame } = useStore()
   const [tree, setTree] = useState(match.tree)
   const [shown, setShown] = useState<number | null>(null) // looking back at an earlier move
@@ -88,9 +89,9 @@ function Match({ match, onLeave, onAgain }: { match: Match; onLeave: () => void;
   const finish = useCallback((outcome: End, final: GameTree) => {
     setEnd(outcome)
     setHint(null)
-    const mine = outcome.result === (side === 'white' ? '1-0' : '0-1')
-    ;(outcome.result === '1/2-1/2' ? sounds.draw : mine ? sounds.win : sounds.loss)()
-    if (endOf(final, 0) === 0) return
+    const mine = outcome.result === (side === 'white' ? '1-0' : '0-1') || (drill?.goal === 'draw' && outcome.result === '1/2-1/2')
+    ;(mine ? sounds.win : outcome.result === '1/2-1/2' ? sounds.draw : sounds.loss)()
+    if (endOf(final, 0) === 0 || drill) return
     const names = { [side]: 'You', [other(side)]: bot.name } as Record<Side, string>
     const day = new Date(match.started)
     const headers: [string, string][] = [
@@ -102,7 +103,23 @@ function Match({ match, onLeave, onAgain }: { match: Match; onLeave: () => void;
       white: names.white, black: names.black, whiteRating: side === 'black' ? bot.rating : null, blackRating: side === 'white' ? bot.rating : null,
       result: outcome.result, ending: outcome.reason, speed: '', timeControl: timed ? `${clock.base}+${clock.step}` : '-', rated: false, playedAt: Math.floor(match.started / 1000),
     }, 'You').then(setSaved, (e) => tell(message(e), true))
-  }, [bot, side, clock, match.started, timed, tell])
+  }, [bot, side, clock, drill, match.started, timed, tell])
+
+  // In a drill, the tablebase says at once when a move has thrown the goal away.
+  const [slipped, setSlipped] = useState(false)
+  useEffect(() => {
+    if (!drill || turn === side || end) return
+    setSlipped(false)
+    let current = true
+    backend.endgame(node.fen).then((e) => {
+      if (!current || !e) return
+      const lost = drill.goal === 'win' ? !e.category.endsWith('loss') : e.category.endsWith('win')
+      if (lost) { setSlipped(true); sounds.wrong() }
+    }, () => {})
+    return () => { current = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [node.fen])
+  const passed = end && drill && (drill.goal === 'draw' ? end.result === '1/2-1/2' : end.result === (side === 'white' ? '1-0' : '0-1'))
 
   const winFor = (winner: Side, reason: string): End => ({ result: winner === 'white' ? '1-0' : '0-1', title: winner === side ? 'You won' : `${bot.name} won`, reason })
 
@@ -136,7 +153,7 @@ function Match({ match, onLeave, onAgain }: { match: Match; onLeave: () => void;
   useEffect(() => {
     if (end || turn === side) return
     let current = true
-    const pause = thinkingTime(view.moves.length, node.ply, timed ? left[turn] : null)
+    const pause = drill ? 300 : thinkingTime(view.moves.length, node.ply, timed ? left[turn] : null)
     const setup = { fen: tree.nodes[0]!.fen, moves: movesTo(tree, tip), chess960: tree.chess960 }
     Promise.all([backend.botMove(setup, bot.mind, settings.rating), new Promise((r) => setTimeout(r, pause))]).then(
       ([uci]) => { if (current) commitRef.current(uci) },
@@ -173,6 +190,7 @@ function Match({ match, onLeave, onAgain }: { match: Match; onLeave: () => void;
     let fresh = { tree: newTree(tree.nodes[0]!.fen, tree.chess960), id: 0 }
     for (const m of moves) fresh = addMove(fresh.tree, fresh.id, m)!
     setTree(fresh.tree)
+    setSlipped(false)
     setShown(null)
     setHint(null)
     turnBegan.current = Date.now()
@@ -204,10 +222,10 @@ function Match({ match, onLeave, onAgain }: { match: Match; onLeave: () => void;
           {end && veil && (
             <div className="veil" onClick={() => setVeil(false)}>
               <div className="card" onClick={(e) => e.stopPropagation()}>
-                <div><h2 style={{ fontSize: 26 }}>{end.title}</h2><p className="quiet" style={{ marginTop: 4 }}>{end.reason[0]!.toUpperCase() + end.reason.slice(1)}</p></div>
+                <div><h2 style={{ fontSize: 26 }}>{drill ? (passed ? 'You did it' : 'Not this time') : end.title}</h2><p className="quiet" style={{ marginTop: 4 }}>{end.reason[0]!.toUpperCase() + end.reason.slice(1)}</p></div>
                 {saved !== null && <button className="btn main big" onClick={() => void openGame(saved)}>Review game</button>}
-                <button className="btn" onClick={onAgain}>Play {bot.name} again</button>
-                <button className="btn plain" onClick={onLeave}>Choose another opponent</button>
+                <button className={drill ? 'btn main big' : 'btn'} onClick={onAgain}>{drill ? 'Start again' : `Play ${bot.name} again`}</button>
+                <button className="btn plain" onClick={onLeave}>{drill ? 'Back to training' : 'Choose another opponent'}</button>
               </div>
             </div>
           )}
@@ -216,18 +234,22 @@ function Match({ match, onLeave, onAgain }: { match: Match; onLeave: () => void;
       </div>
       <aside className="panel">
         <div className="verdict" style={{ minHeight: 0 }}>
-          <h2>{end ? `${end.title} ${end.reason}` : `Playing ${bot.name}`}</h2>
-          <p className="quiet">{end ? 'Review the game to see where it was decided.' : bot.about}</p>
+          <h2>{drill ? drill.name : end ? `${end.title} ${end.reason}` : `Playing ${bot.name}`}</h2>
+          <p className="quiet">{drill ? drill.lesson : end ? 'Review the game to see where it was decided.' : bot.about}</p>
+          {drill && <p><strong>{drill.goal === 'win' ? 'Your goal is to win.' : 'Your goal is a draw.'}</strong></p>}
+          {slipped && <p style={{ color: 'var(--bad)' }}>{drill?.goal === 'win' ? 'That lets the win slip.' : 'That loses.'} Take it back and look again.</p>}
         </div>
         <div className="panel-body"><MoveList tree={tree} at={looking} review={null} onPick={(id) => setShown(id === tip ? null : id)} /></div>
         <div className="transport">
-          {end ? (
+          {end && drill ? <><button className="btn main grow" onClick={onAgain}>Start again</button><button className="btn" onClick={onLeave}>Back to training</button></> : end ? (
             <><button className="btn main grow" disabled={saved === null} onClick={() => saved !== null && void openGame(saved)}>Review game</button><button className="btn" onClick={onLeave}>New game</button></>
           ) : (
             <>
               <button className="btn grow" disabled={!canUndo} onClick={undo}><Undo2 size={17} />Take back</button>
               <button className="btn grow" disabled={turn !== side} onClick={() => void askHint()}><Lightbulb size={17} />Hint</button>
-              <button className="btn grow" onClick={() => finish(winFor(other(side), 'you resigned'), tree)}><Flag size={16} />Resign</button>
+              {drill
+                ? <button className="btn grow" onClick={onLeave}>Leave</button>
+                : <button className="btn grow" onClick={() => finish(winFor(other(side), 'you resigned'), tree)}><Flag size={16} />Resign</button>}
             </>
           )}
         </div>

@@ -2,7 +2,8 @@ import { create } from 'zustand'
 import { backend, message } from './backend'
 import { readPgn } from './rules'
 import { setVolume } from './sound'
-import { endOf, header, newTree } from './tree'
+import { endOf, header, mainline, newTree } from './tree'
+import type { Session } from '../screens/Train'
 import type { GameRow, GameTree, Review, Side } from './types'
 
 export interface Settings {
@@ -23,7 +24,10 @@ const DEFAULTS: Settings = {
   reviewNodes: 700_000, engineLines: 3, chesscom: '', lichess: '', rating: 1200,
 }
 
-export type Screen = 'home' | 'play' | 'game' | 'library' | 'settings'
+export type Screen = 'home' | 'play' | 'game' | 'train' | 'library' | 'insights' | 'settings'
+
+export type Site = 'chesscom' | 'lichess'
+export const SITES: Record<Site, string> = { chesscom: 'Chess.com', lichess: 'Lichess' }
 
 interface Store {
   settings: Settings
@@ -34,19 +38,36 @@ interface Store {
   row: GameRow | null
   review: Review | null
   orientation: Side
-  tab: 'review' | 'analysis'
+  tab: Tab
+  /** The training in progress, kept so that leaving the screen does not lose it. */
+  practice: Session | null
+  /** New games so far for each site being synced. */
+  syncing: Partial<Record<Site, number>>
+  /** Goes up whenever the library changes, so lists know to look again. */
+  libraryVersion: number
+  batch: { done: number; total: number } | null
+
   load: () => Promise<void>
+  sync: (site: Site, quiet?: boolean) => Promise<void>
+  reviewMany: (count: number) => Promise<void>
+  stopBatch: () => void
   change: (part: Partial<Settings>) => void
   go: (screen: Screen) => void
   tell: (text: string, bad?: boolean) => void
   select: (at: number) => void
   setTree: (tree: GameTree, at: number) => void
   setReview: (review: Review | null) => void
-  setTab: (tab: 'review' | 'analysis') => void
+  setTab: (tab: Tab) => void
+  setPractice: (practice: Session | null) => void
   flip: () => void
   openGame: (id: number) => Promise<void>
   openTree: (tree: GameTree, at?: number) => void
 }
+
+export type Tab = 'review' | 'analysis' | 'openings'
+
+/** Enough to find every real mistake; a single review goes deeper. */
+const QUICK_NODES = 250_000
 
 let noticeTimer: ReturnType<typeof setTimeout>
 
@@ -61,12 +82,60 @@ export const useStore = create<Store>((set, get) => ({
   review: null,
   orientation: 'white',
   tab: 'analysis',
+  practice: null,
+  syncing: {},
+  libraryVersion: 0,
+  batch: null,
 
   load: async () => {
     const saved = await backend.setting('settings').catch(() => null)
     const settings = { ...DEFAULTS, ...(saved ? (JSON.parse(saved) as Partial<Settings>) : {}) }
     setVolume(settings.volume)
     set({ settings, tree: newTree() })
+  },
+  sync: async (site, quiet = false) => {
+    const user = get().settings[site].trim()
+    if (!user || site in get().syncing) return
+    const progress = (added: number) =>
+      set((s) => ({ syncing: { ...s.syncing, [site]: added }, libraryVersion: s.libraryVersion + (added ? 1 : 0) }))
+    progress(0)
+    try {
+      const added = await backend.sync(site, user, progress)
+      if (added) get().tell(`${added} new ${added === 1 ? 'game' : 'games'} from ${SITES[site]}.`)
+      else if (!quiet) get().tell(`You are up to date with ${SITES[site]}.`)
+      // Bots and puzzles start from the player's real level, unless they have set one themselves.
+      const rating = await backend.playerRating()
+      if (rating && get().settings.rating === DEFAULTS.rating) get().change({ rating })
+    } catch (e) {
+      if (!quiet) get().tell(message(e), true)
+    } finally {
+      set((s) => ({ syncing: Object.fromEntries(Object.entries(s.syncing).filter(([k]) => k !== site)), libraryVersion: s.libraryVersion + 1 }))
+    }
+  },
+  reviewMany: async (count) => {
+    if (get().batch) return
+    try {
+      const { games } = await backend.games({ reviewed: false, limit: count, offset: 0 })
+      set({ batch: { done: 0, total: games.length } })
+      for (const [i, row] of games.entries()) {
+        if (!get().batch) return
+        const tree = readPgn(row.game.pgn)[0][0]
+        const moves = tree ? mainline(tree).slice(1).map((id) => tree.nodes[id]!.uci) : []
+        if (tree && moves.length) {
+          await backend.review({ fen: tree.nodes[0]!.fen, moves, chess960: tree.chess960 }, QUICK_NODES, row.id, () => {})
+        }
+        set((s) => ({ batch: s.batch && { ...s.batch, done: i + 1 }, libraryVersion: s.libraryVersion + 1 }))
+      }
+      get().tell(`${games.length} games reviewed.`)
+    } catch (e) {
+      if (get().batch) get().tell(message(e), true)
+    } finally {
+      set({ batch: null })
+    }
+  },
+  stopBatch: () => {
+    set({ batch: null })
+    void backend.cancelReview()
   },
   change: (part) => {
     const settings = { ...get().settings, ...part }
@@ -84,6 +153,7 @@ export const useStore = create<Store>((set, get) => ({
   setTree: (tree, at) => set({ tree, at }),
   setReview: (review) => set({ review }),
   setTab: (tab) => set({ tab }),
+  setPractice: (practice) => set({ practice }),
   flip: () => set((s) => ({ orientation: s.orientation === 'white' ? 'black' : 'white' })),
   openGame: async (id) => {
     try {

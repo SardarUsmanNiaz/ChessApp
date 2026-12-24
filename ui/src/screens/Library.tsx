@@ -4,13 +4,14 @@ import { backend, message } from '../lib/backend'
 import { useStore } from '../lib/store'
 import type { GameRow as Row } from '../lib/types'
 import { Accounts } from '../parts/Accounts'
+import { Batch } from '../parts/Batch'
 import { GameRow } from '../parts/GameRow'
 
 const PAGE = 60
 const OUTCOMES = [['', 'All'], ['win', 'Wins'], ['loss', 'Losses'], ['draw', 'Draws']] as const
 
 export function Library() {
-  const { tell, settings } = useStore()
+  const { tell, settings, libraryVersion } = useStore()
   const [text, setText] = useState('')
   const [outcome, setOutcome] = useState('')
   const [unreviewed, setUnreviewed] = useState(false)
@@ -29,7 +30,7 @@ export function Library() {
   useEffect(() => {
     const wait = setTimeout(() => void load(), 120)
     return () => clearTimeout(wait)
-  }, [load])
+  }, [load, libraryVersion])
 
   const importFile = async () => {
     const path = await open({ filters: [{ name: 'Chess games', extensions: ['pgn', 'txt'] }] })
@@ -50,8 +51,8 @@ export function Library() {
   const filtered = Boolean(text || outcome || unreviewed)
   return (
     <div className="page">
-      <header><div><h1>Games</h1><p>{total === null ? '' : filtered ? `${total} match` : `${total} in your library`}</p></div><button className="btn" onClick={importFile}>Open a PGN file</button></header>
-      <Accounts onSynced={() => void load()} />
+      <header><div><h1>Games</h1><p>{total === null ? '' : filtered ? `${total} match` : `${total} in your library`}</p></div><div className="row"><Batch /><button className="btn" onClick={importFile}>Open a PGN file</button></div></header>
+      <Accounts />
       <section>
         <div className="row wrap" style={{ marginBottom: 10 }}>
           <input className="field" style={{ width: 280 }} type="search" placeholder="Search players or openings" value={text} onChange={(e) => setText(e.target.value)} />

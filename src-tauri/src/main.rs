@@ -5,6 +5,8 @@ mod commands;
 use chess_services::bots::Maia;
 use chess_services::engine::Engine;
 use chess_services::library::Library;
+use chess_services::online::Online;
+use chess_services::training::Puzzles;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
@@ -19,6 +21,8 @@ pub struct App {
     opponent: tokio::sync::Mutex<Option<Engine>>,
     maia: Arc<Mutex<Option<Maia>>>,
     stop_review: Mutex<watch::Sender<bool>>,
+    puzzles: Mutex<Puzzles>,
+    online: Online,
     engine_path: PathBuf,
     maia_path: PathBuf,
 }
@@ -49,6 +53,8 @@ fn main() {
                 opponent: tokio::sync::Mutex::new(None),
                 maia: Arc::new(Mutex::new(None)),
                 stop_review: Mutex::new(watch::channel(false).0),
+                puzzles: Mutex::new(Puzzles::open(&resources.join("data").join("puzzles.db"))?),
+                online: Online::new()?,
                 engine_path: resources.join("engine").join("stockfish.exe"),
                 maia_path: resources.join("models").join("maia2-rapid.onnx"),
             });
@@ -72,6 +78,22 @@ fn main() {
             commands::sync_games,
             commands::get_setting,
             commands::set_setting,
+            commands::next_puzzle,
+            commands::answer_puzzle,
+            commands::player_rating,
+            commands::progress,
+            commands::cards,
+            commands::card_counts,
+            commands::answer_card,
+            commands::delete_card,
+            commands::add_line,
+            commands::explore,
+            commands::masters,
+            commands::master_game,
+            commands::endgame,
+            commands::insights,
+            commands::back_up,
+            commands::restore,
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {
