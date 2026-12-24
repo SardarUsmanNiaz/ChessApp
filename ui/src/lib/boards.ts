@@ -20,6 +20,12 @@ export const blankBoard = (id: number): OpenBoard => ({ id, tree: newTree(), at:
 
 export const isBlank = ({ tree, row }: Pick<OpenBoard, 'tree' | 'row'>) => !row && tree.nodes.length <= 1 && (tree.nodes[0]?.fen ?? START_FEN) === START_FEN && !tree.chess960
 
+/** Whether a review is about the moves on this board. Moves added after the end of the game do not matter. */
+export function fits(review: Review, tree: GameTree): boolean {
+  const line = mainline(tree)
+  return review.moves.every((m, i) => tree.nodes[line[i + 1] ?? -1]?.uci === m.uci)
+}
+
 export function titleOf(board: Pick<OpenBoard, 'tree' | 'row'>): string {
   const { tree } = board
   const player = (key: string) => {

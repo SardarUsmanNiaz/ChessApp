@@ -28,17 +28,18 @@ interface Retry { index: number; state: 'trying' | 'checking' | 'right' | 'wrong
 
 export function Game() {
   const board = useStore((s) => s.board)
-  const [editing, setEditing] = useState<string | null>(null)
+  // The position being changed, and the board it belongs to.
+  const [editing, setEditing] = useState<{ board: number; fen: string } | null>(null)
   return (
     <div className="workspace">
       <BoardTabs />
-      <div className="table">{editing ? <Editor key={board} fen={editing} onLeave={() => setEditing(null)} /> : <Workspace key={board} onEdit={setEditing} />}</div>
+      <div className="table">{editing?.board === board ? <Editor key={board} fen={editing.fen} onLeave={() => setEditing(null)} /> : <Workspace key={board} onEdit={(fen) => setEditing({ board, fen })} />}</div>
     </div>
   )
 }
 
 function Workspace({ onEdit }: { onEdit: (fen: string) => void }) {
-  const { tree, at, review, tab, orientation, settings, row, board, reviewing, startReview, keepGame, playPosition, select, setTree, setReview, setTab, flip, tell } = useStore()
+  const { tree, at, review, tab, orientation, settings, row, board, reviewing, startReview, keepGame, playPosition, select, setTree, setTab, flip, tell } = useStore()
   const [engineOn, setEngineOn] = useState(true)
   const progress = reviewing?.board === board ? reviewing : null
   const blank = isBlank({ tree, row })
@@ -217,7 +218,7 @@ function Workspace({ onEdit }: { onEdit: (fen: string) => void }) {
               <button className="icon-btn" aria-pressed={engineOn} title={engineOn ? 'Pause the engine' : 'Start the engine'} onClick={() => setEngineOn(!engineOn)}><Power size={17} /></button>
               <span className="grow">{engineOn ? (live ? `Depth ${live.depth}, ${(live.nps / 1e6).toFixed(1)}M positions a second` : view.moves.length ? 'Thinking…' : 'The game is over here.') : 'Engine paused'}</span>
               {!isMainline(tree, at) && <button className="icon-btn" title="Make this the main line" onClick={() => setTree(promote(tree, at), at)}><ArrowUpToLine size={16} /></button>}
-              {at !== 0 && <button className="icon-btn" title="Delete from here" onClick={() => { const r = removeFrom(tree, at); setTree(r.tree, r.id); if (index > 0) setReview(null) }}><Trash2 size={16} /></button>}
+              {at !== 0 && <button className="icon-btn" title="Delete from here" onClick={() => { const r = removeFrom(tree, at); setTree(r.tree, r.id) }}><Trash2 size={16} /></button>}
             </div>
             {live?.lines.map((l, i) => {
               const named = nameLine(node.fen, l.pv.slice(0, 12), tree.chess960)

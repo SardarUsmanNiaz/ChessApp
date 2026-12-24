@@ -102,6 +102,8 @@ fn main() {
             commands::record_run,
             commands::bests,
             commands::gaps,
+            commands::save_study,
+            commands::get_study,
             commands::save_review,
             commands::open_link,
             commands::copied_text,

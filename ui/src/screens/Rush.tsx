@@ -74,7 +74,7 @@ export function Rush({ mode, onLeave, onAgain }: { mode: RushMode; onLeave: () =
       <div className="page centred rush-end">
         <p className="quiet">Rush, {name.toLowerCase()}</p>
         <div className="huge">{score}</div>
-        <h1>{record ? (best ? 'A new best' : 'Your first score to beat') : score === best?.best ? 'Level with your best' : `Your best is ${best?.best}`}</h1>
+        <h1>{record ? (best?.best ? 'A new best' : 'Your first score to beat') : !best?.best ? 'Have another go' : score === best.best ? 'Level with your best' : `Your best is ${best.best}`}</h1>
         {hardest > 0 && <p className="lead-text">The hardest one you solved is rated {hardest}.</p>}
         <div className="row"><button className="btn main big" autoFocus onClick={onAgain}>Go again</button>
           {missed.length > 0 && <button className="btn big" onClick={() => practise('puzzles', { kind: 'missed' })}>Look at the ones you missed</button>}
@@ -92,7 +92,7 @@ export function Rush({ mode, onLeave, onAgain }: { mode: RushMode; onLeave: () =
     <>
       <TaskTop name={`Rush, ${name.toLowerCase()}`} onLeave={() => (results.length ? setOver(true) : onLeave())} />
       <div className="huge">{score}</div>
-      <p className="quiet">{best ? (score > best.best ? 'Past your best. Keep going.' : `Your best is ${best.best}`) : 'Solved so far'}</p>
+      <p className="quiet">{best?.best ? (score > best.best ? 'Past your best. Keep going.' : `Your best is ${best.best}`) : 'Solved so far'}</p>
       {seconds > 0 && <><div className={`rush-clock ${left < 10 ? 'low' : ''}`}><Timer size={22} />{clockText(left)}</div><div className="progress"><i style={{ width: `${(left / seconds) * 100}%` }} /></div></>}
       <div className="lives" role="img" aria-label={`${misses} of ${LIVES} misses`}>{Array.from({ length: LIVES }, (_, i) => <span key={i} className={i < misses ? 'gone' : ''}><X size={22} /></span>)}</div>
     </>

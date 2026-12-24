@@ -86,7 +86,7 @@ export function Vision({ mode, onLeave }: { mode: VisionMode; onLeave: () => voi
       {state !== 'on' && (
         <div className="veil"><div className="card">
           <h2>{state === 'over' ? `${score} ${score === 1 ? 'point' : 'points'}` : about.name}</h2>
-          <p className="quiet">{state === 'over' ? (best !== null && score <= best ? `Your best is ${best}.` : 'That is your best so far.') : `${about.task} You have ${about.seconds} seconds.`}</p>
+          <p className="quiet">{state === 'over' ? (!score ? 'It gets easier quickly. Have another go.' : best !== null && score <= best ? `Your best is ${best}.` : 'That is your best so far.') : `${about.task} You have ${about.seconds} seconds.`}</p>
           <button className="btn main big" autoFocus onClick={begin}>{state === 'over' ? 'Go again' : 'Start'}</button>
           <button className="btn plain" onClick={onLeave}>Back to Learn</button>
         </div></div>

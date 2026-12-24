@@ -141,7 +141,7 @@ fn a_library_from_the_first_version_is_upgraded_with_everything_kept() {
     drop(lib);
     let old = rusqlite::Connection::open(&path).unwrap();
     old.execute_batch(
-        "DROP TABLE runs; DROP INDEX attempts_by_code; ALTER TABLE attempts DROP COLUMN mode; PRAGMA user_version = 1;
+        "DROP TABLE runs; DROP TABLE studies; DROP INDEX attempts_by_code; ALTER TABLE attempts DROP COLUMN mode; PRAGMA user_version = 1;
          INSERT INTO attempts (code, rating, themes, solved, rating_after, at) VALUES ('x', 900, 'fork', 0, 880, 86400);",
     )
     .unwrap();
@@ -152,6 +152,20 @@ fn a_library_from_the_first_version_is_upgraded_with_everything_kept() {
     assert_eq!((progress.attempted, progress.waiting, progress.streak), (1, 1, 1));
     drop(lib);
     std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn notes_on_a_game_are_kept_beside_it_and_go_with_it() {
+    let mut lib = Library::in_memory().unwrap();
+    lib.add(&chesscom(), Some("playera")).unwrap();
+    let row = lib.list(&all()).unwrap().0.remove(0);
+    assert_eq!(lib.study(row.id).unwrap(), None);
+    lib.save_study(row.id, "1. e4 {Mine} *").unwrap();
+    lib.save_study(row.id, "1. e4 $1 {Mine, again} *").unwrap();
+    assert_eq!(lib.study(row.id).unwrap().as_deref(), Some("1. e4 $1 {Mine, again} *"));
+    assert_eq!(lib.get(row.id).unwrap().unwrap().game.pgn, row.game.pgn, "the game as it was played stays untouched");
+    lib.delete(row.id).unwrap();
+    assert_eq!(lib.study(row.id).unwrap(), None);
 }
 
 #[test]

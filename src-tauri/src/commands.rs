@@ -394,6 +394,17 @@ pub fn save_review(app: State<App>, id: i64, review: Review, now: i64) -> Answer
     library.learn_from(id, &review, day(now)).map(drop)
 }
 
+/// Keeps the player's notes and side lines on a game in the library.
+#[tauri::command]
+pub fn save_study(app: State<App>, id: i64, pgn: String) -> Answer<()> {
+    library(&app).save_study(id, &pgn)
+}
+
+#[tauri::command]
+pub fn get_study(app: State<App>, id: i64) -> Answer<Option<String>> {
+    library(&app).study(id)
+}
+
 /// What a link to a game leads to: a game already in the library, or its moves.
 #[derive(Serialize)]
 #[serde(tag = "kind", content = "value", rename_all = "camelCase")]

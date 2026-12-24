@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { beforeAll, expect, test } from 'vitest'
-import { blankBoard, isBlank, packBoards, titleOf, unpackBoards } from './boards'
+import { blankBoard, fits, isBlank, packBoards, titleOf, unpackBoards } from './boards'
 import { readText } from './reading'
 import { loadRulesFromBytes } from './rules'
-import { addLine, newTree } from './tree'
+import { addLine, newTree, promote } from './tree'
+import type { Review } from './types'
 
 beforeAll(() => { loadRulesFromBytes(readFileSync(new URL('../wasm/chess_wasm_bg.wasm', import.meta.url))) })
 
@@ -20,6 +21,17 @@ test('a tab is named after what is on it', () => {
   expect(named('[White "Morphy, Paul"]\n[Black "Karl"]\n\n1. e4 e5 *')).toBe('Morphy – Karl')
   expect(named('1. e4 e5 2. Nf3')).toBe('1. e4 e5 2. Nf3')
   expect(named('8/8/8/4k3/8/8/8/K6Q w - - 0 1')).toBe('Position')
+})
+
+test('a review stays only while it matches the moves', () => {
+  const played = addLine(newTree(), 0, ['e2e4', 'e7e5'])
+  const review = { moves: [{ uci: 'e2e4' }, { uci: 'e7e5' }] } as Review
+  expect(fits(review, played.tree)).toBe(true)
+  const side = addLine(played.tree, played.tree.nodes[played.id]!.parent!, ['c7c5'])
+  expect(fits(review, side.tree)).toBe(true)
+  expect(fits(review, promote(side.tree, side.id))).toBe(false)
+  expect(fits(review, addLine(played.tree, played.id, ['g1f3']).tree), 'looking on past the end').toBe(true)
+  expect(fits(review, newTree())).toBe(false)
 })
 
 test('boards come back as they were left', () => {

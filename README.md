@@ -7,10 +7,12 @@ A free chess app for Windows that helps you understand your own games. *Tabiya* 
 ## What it does
 
 - **Game review.** Accuracy, move classes, key moments and explanations, and a chance to retry each mistake. Reasons are only given when they can be checked on the board or in the engine's line.
-- **Analysis.** Stockfish 19 with several lines, variations, a masters explorer and endgame tablebases. Paste a FEN or PGN anywhere, or drop a file on the window.
+- **Analysis.** Stockfish 19 with several lines, variations, notes, a masters explorer and endgame tablebases. Paste a PGN, a FEN or a Lichess link, drop a file on the window, or set up a position by hand. Games open in tabs, like pages in a browser.
 - **Your games.** Sync from Chess.com and Lichess with just a public username, or open PGN files.
 - **Opponents.** Nine bots. Up to 1900 they choose among moves people really play; their ratings are measured, not guessed. Clocks, hints, takebacks and Chess960.
-- **Training.** 92,983 puzzles that adjust to your level, your own mistakes on spaced repetition, an opening repertoire, and endings to play out.
+- **Puzzles.** 92,983 of them, adjusting to your level, by theme or by mate pattern. Rush against the clock, try the ones you missed again, and fix the mistakes from your own games.
+- **Learn.** 24 lessons you play instead of read, board vision exercises, and endings to play out against perfect defence.
+- **Openings.** Seven ready-made repertoires, or your own lines, practised from the first move on spaced repetition. It also shows which moves you keep meeting without an answer.
 - **Insights.** Where you lose points, by phase, opening and kind of error.
 
 Everything runs and stays on your computer. The app goes online only to sync the accounts you enter, and to ask Lichess about a position when you use the masters explorer or tablebase.
@@ -39,7 +41,7 @@ Then, from `src-tauri`:
 
 ```sh
 ../ui/node_modules/.bin/tauri dev      # run it
-../ui/node_modules/.bin/tauri build    # make the installer, in target/release/bundle/nsis
+node ../scripts/release.mjs            # make the installer, in target/release/bundle/nsis
 ```
 
 Set `TABIYA_DATA` to a folder to keep the library there instead of in your user profile. Do this when testing, so your own games stay out of it.
@@ -49,6 +51,7 @@ Set `TABIYA_DATA` to a folder to keep the library there instead of in your user 
 ```sh
 bash scripts/test.sh          # every Rust test
 npm test --prefix ui          # the interface logic
+node scripts/check-lessons.mjs    # every answer in the lessons and repertoires, against Stockfish
 cargo run --release -p chess-services --example calibrate -- 45 1500:0.8:0.045:1:1.8:1:0.7@1500    # a bot's real strength
 ```
 

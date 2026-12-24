@@ -89,6 +89,11 @@ const MIGRATIONS: [&str; 2] = ["
         at INTEGER NOT NULL
     );
     CREATE INDEX runs_by_mode ON runs (mode);
+    -- A game with the player's own notes and side lines. The game itself stays as it was played.
+    CREATE TABLE studies (
+        game_id INTEGER PRIMARY KEY REFERENCES games (id) ON DELETE CASCADE,
+        pgn TEXT NOT NULL
+    );
 "];
 
 /// How deep the opening tree goes.
@@ -278,6 +283,15 @@ impl Library {
 
     pub fn review(&self, id: i64) -> Result<Option<String>, String> {
         self.db.query_row("SELECT data FROM reviews WHERE game_id = ?1", [id], |r| r.get(0)).optional().map_err(fail)
+    }
+
+    /// Keeps the player's notes and side lines on a game.
+    pub fn save_study(&self, id: i64, pgn: &str) -> Result<(), String> {
+        self.db.execute("INSERT OR REPLACE INTO studies (game_id, pgn) VALUES (?1, ?2)", params![id, pgn]).map(drop).map_err(fail)
+    }
+
+    pub fn study(&self, id: i64) -> Result<Option<String>, String> {
+        self.db.query_row("SELECT pgn FROM studies WHERE game_id = ?1", [id], |r| r.get(0)).optional().map_err(fail)
     }
 
     pub fn delete(&self, id: i64) -> Result<(), String> {

@@ -92,7 +92,7 @@ function Hub({ onStart }: { onStart: (s: Sessions['puzzles']) => void }) {
 }
 
 function Solving({ theme, first, onLeave }: { theme: string | null; first: Puzzle | null; onLeave: () => void }) {
-  const { tell } = useStore()
+  const { tell, setSession } = useStore()
   const [puzzle, setPuzzle] = useState<Puzzle | null>(first)
   const [rating, setRating] = useState<Practice['rating'] | null>(null)
   const [change, setChange] = useState(0)
@@ -101,7 +101,8 @@ function Solving({ theme, first, onLeave }: { theme: string | null; first: Puzzl
     setChange(0)
     backend.nextPuzzle(theme).then((p) => (p ? setPuzzle(p) : tell('There are no more puzzles on this theme for now.')), (e) => tell(message(e), true))
   }, [theme, tell])
-  useEffect(() => { if (!first) load() }, [first, load])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!puzzle) load() }, [])
   useEffect(() => { backend.practice().then((p) => setRating(p.rating), () => {}) }, [])
   if (!puzzle) return null
   const settling = rating !== null && rating.deviation >= SETTLED
@@ -109,6 +110,8 @@ function Solving({ theme, first, onLeave }: { theme: string | null; first: Puzzl
     <OnePuzzle key={puzzle.code} puzzle={puzzle} theme={theme} onNext={load}
       onResult={(solved) => {
         setRun((r) => [...r, solved])
+        // Coming back to this screen later must not offer the same puzzle again.
+        setSession('puzzles', { kind: 'puzzles', theme })
         backend.answerPuzzle(puzzle, solved).then((next) => { if (rating) setChange(Math.round(next.rating) - Math.round(rating.rating)); setRating(next) }, (e) => tell(message(e), true))
       }}
       top={<TaskTop name={(theme && skill(theme)?.name) || 'Puzzles'} onLeave={onLeave} />}

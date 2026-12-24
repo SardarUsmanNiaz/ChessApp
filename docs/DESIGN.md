@@ -10,12 +10,14 @@ Everything feeds one idea: *your own games are the curriculum.*
 
 | Area | What it does |
 |---|---|
-| **Home** | What to do next: new games to review, training due, form |
+| **Home** | What to do next: a game to review, today's training, a practice calendar |
 | **Play** | Human-like bots with personalities, clocks, takebacks, hints, Chess960 |
 | **Review** | The flagship. Accuracy, move classes, key moments, explanations, retry-your-mistakes |
-| **Analysis** | Multi-line engine, variation tree, arrows, opening explorer, tablebase |
+| **Analysis** | A workspace of open boards. Paste, open or set up anything; multi-line engine, variations, notes, explorer, tablebase |
 | **Library** | Chess.com and Lichess sync, PGN import/export, search and filters |
-| **Train** | Adaptive puzzles, your own mistakes on spaced repetition, openings, endgames |
+| **Puzzles** | Adaptive puzzles, themes, mate patterns, rush, missed puzzles, your own mistakes |
+| **Learn** | Interactive lessons, board vision, endings against perfect defence |
+| **Openings** | Ready-made repertoires and your own lines, practised as whole lines; gaps found in your games |
 | **Insights** | Accuracy by phase, openings, time use, recurring weaknesses |
 
 Across all of it: command palette, full keyboard control, dark and light themes, board and piece themes, designed sound, onboarding, backup and restore.
@@ -34,6 +36,19 @@ Across all of it: command palette, full keyboard control, dark and light themes,
 | Puzzles, openings | Lichess databases | CC0 | |
 
 **Licensing:** our own code links no GPL code, so its licence stays the owner's choice. Stockfish is GPL-3.0; we ship it unmodified as a separate program with its licence and a source link.
+
+## How it looks
+
+- **Three materials.** Baize green frames the app and runs into the title bar. Ivory is the ink on it. Boxwood marks the move, square or button that matters now.
+- **One green card a page**, for the one thing to do next. If everything is highlighted, nothing is.
+- **Boards, not words.** Themes, lessons, openings and games are shown as small boards.
+- **Everything has a visible place.** A feature that exists only as a shortcut does not count as present.
+- **Everything can be put away.** Whatever opens can be closed, and closing can be undone.
+- Sentence case, plain words, visible focus, and no motion for those who ask Windows for none.
+
+## Lessons that are right
+
+Every answer, alternative and refutation in the lessons and repertoires is checked by `scripts/check-lessons.mjs` against Stockfish. A lesson never calls a good move bad: if a move is playable but not the point, it says so.
 
 ## Accuracy you can trust
 

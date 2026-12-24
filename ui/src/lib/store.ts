@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { backend, message } from './backend'
-import { blankBoard, isBlank, packBoards, titleOf, unpackBoards, type OpenBoard, type Tab } from './boards'
+import { blankBoard, fits, isBlank, packBoards, titleOf, unpackBoards, type OpenBoard, type Tab } from './boards'
 import { readPgn, writePgn } from './rules'
 import type { Place, Sessions } from './sessions'
 import { setVolume, sounds } from './sound'
@@ -70,7 +70,6 @@ interface Store {
   removeSoon: (key: string, text: string, remove: () => Promise<unknown>) => void
   select: (at: number) => void
   setTree: (tree: GameTree, at: number) => void
-  setReview: (review: Review | null) => void
   setTab: (tab: Tab) => void
   setSession: <P extends Place>(place: P, session: Sessions[P] | null) => void
   /** Opens a practice screen with something to do. */
@@ -132,7 +131,7 @@ export const useStore = create<Store>((set, get) => ({
     const current = boards.find((b) => b.id === board)!
     set({ settings, aside: aside ?? '', boards, board, ...front(current) })
     // Reviews of library games are kept with the game.
-    for (const { id, row } of boards) if (row) void backend.savedReview(row.id).then((review) => patch(id, { review }), () => {})
+    for (const { id, row, tree } of boards) if (row) void backend.savedReview(row.id).then((review) => patch(id, { review: review && fits(review, tree) ? review : null }), () => {})
     keepBoards()
   },
   sync: async (site, quiet = false) => {
@@ -208,8 +207,7 @@ export const useStore = create<Store>((set, get) => ({
     get().tell(text, false, () => { clearTimeout(timer); show(); set({ notice: null }) })
   },
   select: (at) => set({ at }),
-  setTree: (tree, at) => set({ tree, at }),
-  setReview: (review) => set({ review }),
+  setTree: (tree, at) => set(({ review }) => ({ tree, at, review: review && fits(review, tree) ? review : null })),
   setTab: (tab) => set({ tab }),
   setSession: (place, session) => set((s) => ({ sessions: { ...s.sessions, [place]: session } })),
   practise: (place, session) => set((s) => ({ sessions: { ...s.sessions, [place]: session }, screen: place })),
@@ -292,11 +290,11 @@ export const useStore = create<Store>((set, get) => ({
     if (open) get().showBoard(open.id)
     else {
       try {
-        const [row, review] = await Promise.all([backend.game(id), backend.savedReview(id)])
+        const [row, review, study] = await Promise.all([backend.game(id), backend.savedReview(id), backend.study(id)])
         if (!row) throw new Error('That game is no longer in your library.')
-        const tree = readPgn(row.game.pgn)[0][0]
+        const tree = readPgn(study ?? row.game.pgn)[0][0]
         if (!tree) throw new Error('This game could not be read.')
-        get().openTree(tree, 0, { row, review, orientation: row.userColor ?? 'white', tab: 'review' })
+        get().openTree(tree, 0, { row, review: review && fits(review, tree) ? review : null, orientation: row.userColor ?? 'white', tab: 'review' })
       } catch (e) {
         return get().tell(message(e), true)
       }
@@ -326,11 +324,20 @@ function patch(id: number, part: Partial<Front>) {
 function keepBoards() {
   let timer: ReturnType<typeof setTimeout> | undefined
   let known = useStore.getState()
+  // Notes and side lines on a library game are also kept with that game, so closing its board loses nothing.
+  const studies = new Map<number, GameTree>()
   useStore.subscribe((s) => {
+    if (s.row && s.row.id === known.row?.id && s.board === known.board && s.tree !== known.tree) studies.set(s.row.id, s.tree)
+    // A rush cannot be picked up again halfway.
+    if (known.screen === 'puzzles' && s.screen !== 'puzzles' && s.sessions.puzzles?.kind === 'rush') queueMicrotask(() => s.setSession('puzzles', null))
     const same = s.boards === known.boards && s.board === known.board && s.tree === known.tree && s.at === known.at && s.review === known.review && s.tab === known.tab && s.orientation === known.orientation
     known = s
     if (same) return
     clearTimeout(timer)
-    timer = setTimeout(() => void backend.setSetting('boards', packBoards(allBoards(useStore.getState()), useStore.getState().board)).catch(() => {}), 700)
+    timer = setTimeout(() => {
+      for (const [id, tree] of studies) void backend.saveStudy(id, writePgn(tree)).catch((e) => useStore.getState().tell(message(e), true))
+      studies.clear()
+      void backend.setSetting('boards', packBoards(allBoards(useStore.getState()), useStore.getState().board)).catch(() => {})
+    }, 700)
   })
 }

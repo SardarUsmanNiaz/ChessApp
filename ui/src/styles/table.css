@@ -55,12 +55,12 @@
 .sans button { flex: none; white-space: nowrap; padding: 1px 5px; border-radius: 4px; color: var(--ink-2); }
 .sans button:hover { background: var(--raise); color: var(--ink); }
 
-.score-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 16px 18px; }
+.score-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 16px 18px 4px; }
 .score-pair > div { padding: 12px 14px; border-radius: var(--r-m); background: var(--raise); }
 .score-pair .who { display: flex; align-items: center; gap: 7px; color: var(--ink-2); font-size: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .score-pair .number { white-space: nowrap; font-size: 36px; line-height: 1.15; font-weight: 620; font-variation-settings: 'FLAR' 100; }
 .score-pair .number small { font-size: 14px; font-weight: 500; color: var(--ink-2); font-variation-settings: 'FLAR' 0; margin-left: 2px; }
-.overview .graph { border: 0; padding-top: 0; }
+.overview .graph { border: 0; }
 .story { padding: 8px 18px 6px; font-size: 16px; line-height: 1.45; font-weight: 540; }
 .tally { width: 100%; border-collapse: collapse; }
 .tally td, .tally th { padding: 5px 18px; text-align: right; font-weight: 500; }
