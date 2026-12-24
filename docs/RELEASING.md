@@ -1,6 +1,6 @@
 # Publishing a version
 
-The app looks at the newest release on GitHub when it starts. A release is therefore not finished until all three files are in it.
+The app looks at the newest release on GitHub when it starts. A release is therefore not finished until both files are in it.
 
 1. Raise `version` in `Cargo.toml`. It is the only place.
 2. Say what is new in `docs/releases/<version>.md`, for players. The app and the release page both show it.
@@ -10,9 +10,10 @@ The app looks at the newest release on GitHub when it starts. A release is there
 |---|---|
 | `Sessa-Chess-setup.exe` | The installer. The name never changes, so links to the newest one keep working |
 | `latest.json` | What the app reads: the version, the notes, and the signature of the installer |
-| `page.md` | The text for the release page. It is not uploaded |
 
-4. On GitHub, draft a release with the tag `v<version>` on `main`. Paste `page.md`, attach the other two files, and publish. A draft or a pre-release is not offered to anyone.
+The text for the page is beside that folder, in `publish-page.md`.
+
+4. On GitHub, draft a release with the tag `v<version>` on `main`. Paste the text, drag both files in, and publish. A draft or a pre-release is not offered to anyone.
 
 ## The signing key
 

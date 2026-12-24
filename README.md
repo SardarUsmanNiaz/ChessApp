@@ -4,13 +4,14 @@
 
 A free chess app for Windows that helps you understand your own games. It is named after the sage who, in the legend, invented chess and asked for one grain of wheat on the first square, two on the second, four on the third. Small things add up.
 
+<p align="center">
+  <a href="https://github.com/SardarUsmanNiaz/Sessa-Chess/releases/latest/download/Sessa-Chess-setup.exe"><img src="docs/download.png" width="300" alt="Download for Windows"></a><br>
+  <sub>Free, for Windows 10 and 11. 162 MB.</sub>
+</p>
+
+If Windows says it protected your PC, choose **More info**, then **Run anyway**. It says this about new apps without a paid certificate.
+
 ![Reviewing a game](docs/review.png)
-
-## Get it
-
-**[Download Sessa Chess for Windows](https://github.com/SardarUsmanNiaz/Sessa-Chess/releases/latest/download/Sessa-Chess-setup.exe)** (162 MB, Windows 10 and 11, 64-bit). It needs no account and no administrator rights.
-
-Windows may say it protected your PC, because the app is new and not signed with a paid certificate. Choose **More info**, then **Run anyway**. What is new in each version is on the [releases page](https://github.com/SardarUsmanNiaz/Sessa-Chess/releases).
 
 ## What it does
 

@@ -15,7 +15,7 @@ export function publishFiles({ version, installer, notes, out, from = `${REPOSIT
   const entry = { signature: readFileSync(`${installer}.sig`, 'utf8').trim(), url: `${from}/${INSTALLER}` }
   writeFileSync(join(out, 'latest.json'), JSON.stringify({ version, notes: notes.trim(), pub_date: new Date().toISOString(), size: bytes.length, platforms: { 'windows-x86_64': entry } }, null, 2))
   const size = Math.round(bytes.length / 2 ** 20) // counted the way Windows and GitHub do
-  writeFileSync(join(out, 'page.md'), `${notes.trim()}
+  writeFileSync(`${out}-page.md`, `${notes.trim()}
 
 ## Install it
 
