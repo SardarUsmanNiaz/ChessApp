@@ -1,9 +1,10 @@
 //! Game Review: turns engine lines into move classes, accuracy, key moments and
 //! explanations. Everything stated here is checked against the board or the engine lines.
 use crate::accuracy::{Division, Phase, Score, divide, game_accuracy, move_accuracy};
+use crate::explain::{Case, Explanation, explain};
 use crate::position::{Outcome, Position};
-use crate::tactics::{captured, Motif, Target, exchange, join, line_result, motifs, piece_name, sacrifice};
-use cozy_chess::{Color, Piece};
+use crate::tactics::{captured, exchange, sacrifice};
+use cozy_chess::Color;
 use serde::{Deserialize, Serialize};
 
 /// Fewer moves than this per side say nothing useful about accuracy.
@@ -53,17 +54,6 @@ pub struct ReviewInput {
     pub lines: Vec<Vec<EngineLine>>,
     /// How many opening moves are known theory.
     pub book_plies: usize,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Explanation {
-    /// What the move did.
-    pub text: String,
-    /// What was better, when something was.
-    pub best_text: Option<String>,
-    /// Motifs behind `text`: the move's own, or the refutation's for a bad move.
-    pub motifs: Vec<Motif>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -168,7 +158,7 @@ fn is_recapture(p: &Position, previous: &str, uci: &str) -> bool {
 }
 
 /// Mate distance if the score is a forced mate for this side.
-fn mate_for(score: Score, side: Color) -> Option<i32> {
+pub(crate) fn mate_for(score: Score, side: Color) -> Option<i32> {
     let sign = if side == Color::White { 1 } else { -1 };
     match score {
         Score::Mate(n) if n * sign > 0 => Some(n.abs()),
@@ -211,7 +201,17 @@ impl Context<'_> {
             best_uci: shown_best.map(|m| self.before.uci(m)),
             best_san: shown_best.map(|m| self.before.san(m)),
             best_line: self.lines.first().filter(|_| shown_best.is_some()).map(|l| l.pv.iter().take(8).cloned().collect()).unwrap_or_default(),
-            explanation: self.explain(class, win_before, win_after),
+            explanation: explain(&Case {
+                before: self.before,
+                after: self.after,
+                uci: self.uci,
+                lines: self.lines,
+                reply: self.reply,
+                scores: self.scores,
+                win: (win_before, win_after),
+                class,
+                recapture: self.recapture,
+            }),
         })
     }
 
@@ -255,135 +255,6 @@ impl Context<'_> {
             _ => MoveClass::Blunder,
         }
     }
-
-    fn explain(&self, class: MoveClass, win_before: f64, win_after: f64) -> Explanation {
-        if class.is_error() {
-            let (text, motifs) = self.explain_error(win_before, win_after);
-            return Explanation { text, best_text: self.explain_best(), motifs };
-        }
-        let motifs = motifs(self.before, self.uci);
-        let best_text = matches!(class, MoveClass::Good).then(|| self.explain_best()).flatten();
-        Explanation { text: self.explain_strength(class, win_after, &motifs), best_text, motifs }
-    }
-
-    fn explain_strength(&self, class: MoveClass, win_after: f64, motifs: &[Motif]) -> String {
-        match motifs.first() {
-            Some(Motif::BackRankMate) => return "Checkmate, on the back rank.".into(),
-            Some(Motif::SmotheredMate) => return "Checkmate: the king is smothered by its own pieces.".into(),
-            Some(Motif::Checkmate) => return "Checkmate.".into(),
-            _ => {}
-        }
-        match class {
-            MoveClass::Forced => return "The only legal move.".into(),
-            MoveClass::Book => return "A known opening move.".into(),
-            _ => {}
-        }
-        let mate = mate_for(self.scores.0, self.before.turn());
-        let mut line = vec![self.uci.to_string()];
-        line.extend(self.reply.iter().cloned());
-        let won = line_result(self.before, &line).and_then(|r| r.phrase).filter(|_| !self.recapture);
-        if class == MoveClass::Brilliant {
-            let piece = sacrifice(self.before, self.uci).map_or("piece", piece_name);
-            return match (mate, won) {
-                (Some(n), _) => format!("Gives up the {piece} to force mate in {n}."),
-                (None, Some(won)) => format!("Offers the {piece} and comes out ahead, winning {won}."),
-                _ => format!("Offers the {piece}, and winning chances still stand at {win_after:.0}%."),
-            };
-        }
-        if let Some(n) = mate {
-            return format!("Keeps a forced mate in {n}.");
-        }
-        let action = motifs.iter().find_map(|m| describe(m, false));
-        match (action, won) {
-            (Some(action), Some(won)) => capitalise(&format!("{action} and wins {won}.")),
-            (Some(action), None) => capitalise(&format!("{action}.")),
-            (None, Some(won)) => format!("Wins {won}."),
-            _ if class == MoveClass::Great => {
-                let second = self.lines.get(1).map_or(0.0, |l| l.score.win_chance_for(self.before.turn()));
-                format!("The only move that works. The next best leaves winning chances of {second:.0}%.")
-            }
-            _ if self.recapture => "Takes back.".into(),
-            _ if class == MoveClass::Best => "The engine's first choice.".into(),
-            _ => "As good as the engine's first choice, or very close.".into(),
-        }
-    }
-
-    /// Explains an error by the reply that proves it.
-    fn explain_error(&self, win_before: f64, win_after: f64) -> (String, Vec<Motif>) {
-        let side = self.before.turn();
-        let fall = || format!("Winning chances fall from {win_before:.0}% to {win_after:.0}%.");
-        let Some((uci, reply)) = self.reply.first().and_then(|u| Some((u, self.after.parse_uci(u).ok()?))) else {
-            return (fall(), Vec::new());
-        };
-        let san = self.after.san(reply);
-        let found = motifs(self.after, uci);
-        let mate = mate_for(self.scores.1, !side).filter(|_| mate_for(self.scores.0, !side).is_none());
-        if let Some(n) = mate {
-            return (format!("Allows mate in {n} with {san}."), found);
-        }
-        if self.after.is_capture(reply) && exchange(self.after, uci) >= 2 {
-            let victim = self.after.board().piece_on(reply.to).unwrap_or(Piece::Pawn);
-            return (format!("Leaves the {} on {} to be taken by {san}.", piece_name(victim), reply.to), found);
-        }
-        let won = line_result(self.after, self.reply).and_then(|r| r.phrase);
-        let action = found.iter().find_map(|m| describe(m, false));
-        let text = match (action, won) {
-            (Some(action), Some(won)) => format!("Allows {san}, which {action} and wins {won}."),
-            (Some(action), None) => format!("Allows {san}, which {action}."),
-            (None, Some(won)) => format!("Allows {san}, winning {won}."),
-            (None, None) => fall(),
-        };
-        (text, found)
-    }
-
-    fn explain_best(&self) -> Option<String> {
-        let line = self.lines.first()?;
-        let uci = line.pv.first()?;
-        let mv = self.before.parse_uci(uci).ok()?;
-        let san = self.before.san(mv);
-        if let Some(n) = mate_for(line.score, self.before.turn()) {
-            return Some(if n == 1 { format!("{san} was checkmate.") } else { format!("{san} forced mate in {n}.") });
-        }
-        if self.recapture_by(uci) {
-            return Some(format!("{san} was best, taking back."));
-        }
-        let action = motifs(self.before, uci).iter().find_map(|m| describe(m, true));
-        let won = line_result(self.before, &line.pv).and_then(|r| r.phrase);
-        Some(match (action, won) {
-            (Some(action), Some(won)) => format!("{san} was best, {action} and winning {won}."),
-            (Some(action), None) => format!("{san} was best, {action}."),
-            (None, Some(won)) => format!("{san} was best, winning {won}."),
-            (None, None) => format!("{san} was best."),
-        })
-    }
-
-    fn recapture_by(&self, uci: &str) -> bool {
-        self.recapture && uci.get(2..4) == self.uci.get(2..4)
-    }
-}
-
-fn describe(motif: &Motif, gerund: bool) -> Option<String> {
-    let name = |t: &Target| Piece::try_from(t.piece).map_or("piece", piece_name);
-    let verb = |plain: &'static str, ing: &'static str| if gerund { ing } else { plain };
-    Some(match motif {
-        Motif::Fork { targets } => {
-            let names: Vec<String> = targets.iter().map(|t| name(t).to_string()).collect();
-            let two_alike = names.len() == 2 && names[0] == names[1];
-            let list = if two_alike { format!("both {}s", names[0]) } else { format!("the {}", join(&names)) };
-            format!("{} {list}", verb("forks", "forking"))
-        }
-        Motif::Pin { pinned, behind } => format!("{} the {} to the {}", verb("pins", "pinning"), name(pinned), name(behind)),
-        Motif::Skewer { front, behind } => format!("{} the {} and {}", verb("skewers", "skewering"), name(front), name(behind)),
-        Motif::DiscoveredAttack { target } => format!("{} an attack on the {}", verb("uncovers", "uncovering"), name(target)),
-        Motif::DoubleCheck => verb("gives double check", "giving double check").into(),
-        Motif::Promotion => verb("promotes", "promoting").into(),
-        Motif::BackRankMate | Motif::SmotheredMate | Motif::Checkmate => return None,
-    })
-}
-
-fn capitalise(text: &str) -> String {
-    let mut chars = text.chars();
-    chars.next().map_or(String::new(), |c| c.to_uppercase().chain(chars).collect())
 }
 
 fn side_summary(moves: &[ReviewedMove], scores: &[Score], division: Division, white_starts: bool, white: bool) -> SideSummary {

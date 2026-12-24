@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! The desktop shell: connects the interface to the engine, bots, sync and library.
 mod commands;
+mod rescue;
 
 use chess_services::bots::Maia;
 use chess_services::engine::Engine;
@@ -92,6 +93,7 @@ fn main() {
                     std::process::exit(1);
                 }
             };
+            rescue::watch(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -138,9 +140,11 @@ fn main() {
             commands::masters,
             commands::master_game,
             commands::endgame,
+            commands::coach,
             commands::insights,
             commands::back_up,
             commands::restore,
+            commands::display_failed,
             commands::opened_file,
             commands::show_notices,
         ])

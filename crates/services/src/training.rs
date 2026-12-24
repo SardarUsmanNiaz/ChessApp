@@ -162,6 +162,7 @@ pub struct CardCounts {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Progress {
     pub rating: Rating,
     pub solved: u32,
@@ -171,6 +172,8 @@ pub struct Progress {
     pub today: u32,
     /// Theme, solved, attempted.
     pub themes: Vec<(String, u32, u32)>,
+    /// How many puzzles of each theme were tried today.
+    pub themes_today: Vec<(String, u32)>,
     /// The rating at the end of each day of practice.
     pub history: Vec<(i64, f64)>,
     /// How much of anything was practised, by day.
@@ -216,6 +219,17 @@ pub struct Tally {
     pub losses: u32,
 }
 
+impl Tally {
+    pub(crate) fn count(&mut self, result: &str, white: bool) {
+        match result {
+            "1/2-1/2" => self.draws += 1,
+            "1-0" | "0-1" if (result == "1-0") == white => self.wins += 1,
+            "1-0" | "0-1" => self.losses += 1,
+            _ => {}
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct OpeningRecord {
     pub name: String,
@@ -240,8 +254,6 @@ pub struct Insights {
     pub white: Tally,
     pub black: Tally,
     pub classes: Vec<(String, u32)>,
-    /// What the player's errors allowed, most common first.
-    pub weaknesses: Vec<(String, u32)>,
     /// Average accuracy in the opening, middlegame and endgame.
     pub phases: [Option<f64>; 3],
     pub accuracy: Vec<GameAccuracy>,
@@ -283,7 +295,7 @@ fn tag<T: Serialize>(value: &T) -> String {
     value.as_str().or(value["kind"].as_str()).unwrap_or_default().to_string()
 }
 
-fn mean(values: &[f64]) -> Option<f64> {
+pub(crate) fn mean(values: &[f64]) -> Option<f64> {
     (!values.is_empty()).then(|| values.iter().sum::<f64>() / values.len() as f64)
 }
 
@@ -397,12 +409,16 @@ impl Library {
             query.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).and_then(Iterator::collect).map_err(fail)?;
         let mut themes: HashMap<&str, (u32, u32)> = HashMap::new();
         let mut history = BTreeMap::new();
+        let mut themes_today = HashMap::new();
         for (tags, solved, rating, day) in &rows {
             history.insert(*day, *rating);
             for theme in tags.split(' ').filter(|t| SKILLS.contains(t)) {
                 let entry = themes.entry(theme).or_default();
                 entry.0 += u32::from(*solved);
                 entry.1 += 1;
+                if *day == today {
+                    *themes_today.entry(theme.to_string()).or_default() += 1;
+                }
             }
         }
         let mut query = self
@@ -421,6 +437,7 @@ impl Library {
             streak,
             today: rows.iter().filter(|r| r.3 == today).count() as u32,
             themes,
+            themes_today: most_common(themes_today),
             history: history.into_iter().collect(),
             activity: activity.into_iter().collect(),
             waiting: self.missed_puzzles(u32::MAX)?.len() as u32,
@@ -446,7 +463,7 @@ impl Library {
                          win_before, note, idea, game_id, due_day) VALUES ('mistake',?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
                         params![
                             side, position_key(&position), position.fen(), tree.chess960, line.join(" "), best_uci, best_san, m.san,
-                            m.win_before, m.explanation.text, m.explanation.best_text.clone().unwrap_or_default(), game_id, today
+                            m.win_before, m.explanation.hint(best_san), m.explanation.best_text.clone().unwrap_or_default(), game_id, today
                         ],
                     )
                     .map_err(fail)?;
@@ -570,7 +587,7 @@ impl Library {
             )
             .map_err(fail)?;
         let mut all = Insights::default();
-        let (mut classes, mut weaknesses) = (HashMap::new(), HashMap::new());
+        let mut classes = HashMap::new();
         let mut phases: [Vec<f64>; 3] = Default::default();
         let mut openings: HashMap<(String, String), (Tally, Vec<f64>)> = HashMap::new();
         let mut rows = query.query([]).map_err(fail)?;
@@ -582,12 +599,7 @@ impl Library {
             let family = opening.split(':').next().unwrap_or_default().trim().to_string();
             let entry = openings.entry((family, side)).or_default();
             for tally in [if white { &mut all.white } else { &mut all.black }, &mut entry.0] {
-                match result.as_str() {
-                    "1/2-1/2" => tally.draws += 1,
-                    "1-0" | "0-1" if (result == "1-0") == white => tally.wins += 1,
-                    "1-0" | "0-1" => tally.losses += 1,
-                    _ => {}
-                }
+                tally.count(&result, white);
             }
             let Ok(review) = serde_json::from_str::<Review>(&data) else { continue };
             all.reviewed += 1;
@@ -602,15 +614,8 @@ impl Library {
                 entry.1.push(accuracy);
                 all.accuracy.push(GameAccuracy { game_id: r.get(0).map_err(fail)?, played_at: r.get(1).map_err(fail)?, accuracy });
             }
-            // Reviews of games from the initial position alternate from White; others are rare enough to follow suit.
-            for m in review.moves.iter().skip(usize::from(!white)).step_by(2).filter(|m| m.class.is_error()) {
-                for motif in &m.explanation.motifs {
-                    *weaknesses.entry(tag(motif)).or_default() += 1;
-                }
-            }
         }
         all.classes = most_common(classes);
-        all.weaknesses = most_common(weaknesses);
         all.phases = phases.map(|p| mean(&p));
         all.openings = openings
             .into_iter()

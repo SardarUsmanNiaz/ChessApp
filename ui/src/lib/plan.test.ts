@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { calendar, planFor } from './plan'
 
 const none = { due: 0, total: 0, learned: 0 }
-const base = { today: 0, mistakes: none, openings: none, bests: [], lesson: null }
+const base = { focus: null, today: 0, mistakes: none, openings: none, bests: [], lesson: null }
 
 test('a new player gets puzzles and a lesson, and nothing that is empty', () => {
   const plan = planFor({ ...base, lesson: { id: 'safe', name: 'Is it safe?' } })
@@ -16,6 +16,13 @@ test('what is due today joins the plan, and what was done today counts', () => {
   })
   // At most ten mistakes a day; openings are finished, because nothing more is due.
   expect(plan.map((t) => [t.id, t.done, t.of])).toEqual([['mistakes', 3, 10], ['openings', 6, 6], ['puzzles', 4, 10], ['lesson', 1, 1]])
+})
+
+test('a weak spot gets half of the puzzles, and they count for it first', () => {
+  const focus = { name: 'forks', done: 7 }
+  expect(planFor({ ...base, focus }).filter((t) => t.id !== 'lesson').map((t) => [t.id, t.title, t.done, t.of])).toEqual([['focus', 'Work on forks', 0, 5], ['puzzles', 'Solve mixed puzzles', 0, 5]])
+  expect(planFor({ ...base, focus, today: 8 }).map((t) => [t.done, t.of])).toEqual([[5, 5], [3, 5]])
+  expect(planFor({ ...base, focus: { name: 'forks', done: 2 }, today: 3 }).map((t) => t.done)).toEqual([2, 1])
 })
 
 test('the calendar ends today and fills whole weeks from Monday', () => {

@@ -53,6 +53,8 @@ fn solving_puzzles_moves_the_rating_and_builds_a_record() {
     let progress = lib.progress(1_000_200 / 86_400).unwrap();
     assert_eq!((progress.solved, progress.attempted, progress.streak), (1, 2, 1));
     assert_eq!(progress.themes, vec![("fork".to_string(), 1, 2)], "length tags such as 'short' are not skills");
+    assert_eq!(progress.themes_today, vec![("fork".to_string(), 2)]);
+    assert!(lib.progress(12).unwrap().themes_today.is_empty());
 }
 
 #[test]
@@ -163,7 +165,6 @@ fn insights_add_up_what_reviews_found() {
     let blunders: u32 = all.classes.iter().filter(|(c, _)| c == "blunder").map(|(_, n)| n).sum();
     assert_eq!(blunders, 1, "the opponent's blunder in the other game is not yours");
     assert!(all.accuracy.is_empty(), "two moves are too few to measure");
-    assert_eq!(all.weaknesses, vec![("checkmate".to_string(), 1)]);
     assert!(all.openings.iter().all(|o| o.games >= 1));
 }
 

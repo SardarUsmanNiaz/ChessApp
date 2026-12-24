@@ -69,6 +69,7 @@ export function App() {
 
   // Game files arrive by double-click in Windows, or by being dropped on the window.
   useEffect(() => {
+    void backend.displayFailed().then((failed) => { if (failed) useStore.getState().tell('Windows stopped showing the app, so it started again. Your boards are still open.', true) }, () => {})
     void backend.openedFile().then((path) => { if (path) void openFile(path) }, () => {})
     const opened = listen<string>('open-file', (e) => void openFile(e.payload))
     const dropped = getCurrentWebview().onDragDropEvent(({ payload }) => {

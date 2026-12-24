@@ -137,5 +137,6 @@ export const COURSES: Course[] = [
 
 export const LESSONS = COURSES.flatMap((c) => c.lessons)
 export const lessonById = (id: string) => LESSONS.find((l) => l.id === id)
-/** The first lesson not finished yet. */
-export const nextLesson = (done: Set<string>) => LESSONS.find((l) => !done.has(l.id)) ?? null
+/** The lesson to take next: the one that helps most right now, or the first not finished yet. */
+export const nextLesson = (done: Set<string>, wanted?: string | null) =>
+  LESSONS.find((l) => l.id === wanted && !done.has(l.id)) ?? LESSONS.find((l) => !done.has(l.id)) ?? null

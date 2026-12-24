@@ -17,6 +17,12 @@ pub enum Motif {
     SmotheredMate,
     Checkmate,
     Promotion,
+    /// A piece is attacked and every answer loses it.
+    Trap { target: Target },
+    /// Mate comes next, on this square, unless it is stopped.
+    MateThreat { square: String },
+    /// One piece is newly attacked and has to be looked after.
+    Attack { target: Target },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,6 +37,8 @@ pub struct LineResult {
     pub gain: i32,
     /// "a knight", "the exchange and a pawn", "a queen for a rook"; none without a gain.
     pub phrase: Option<String>,
+    /// The same from the other side: what the line costs; none without a loss.
+    pub cost: Option<String>,
     pub mate: bool,
     pub plies: usize,
 }
@@ -70,7 +78,7 @@ fn after(board: &Board, mv: Move) -> Board {
 }
 
 /// The most the side to move can win by capturing on `square`, using legal moves only.
-fn winnable(board: &Board, square: Square) -> i32 {
+pub(crate) fn winnable(board: &Board, square: Square) -> i32 {
     let us = board.side_to_move();
     let Some(victim) = board.piece_on(square).filter(|_| board.color_on(square) == Some(!us)) else { return 0 };
     let mut cheapest: Option<(i32, Move)> = None;
@@ -112,7 +120,7 @@ pub fn hanging(p: &Position, side: Color) -> Vec<(Square, Piece)> {
         .collect()
 }
 
-fn attacks(piece: Piece, color: Color, from: Square, occupied: BitBoard) -> BitBoard {
+pub(crate) fn attacks(piece: Piece, color: Color, from: Square, occupied: BitBoard) -> BitBoard {
     match piece {
         Piece::Pawn => get_pawn_attacks(from, color),
         Piece::Knight => get_knight_moves(from),
@@ -181,6 +189,12 @@ pub fn motifs(p: &Position, uci: &str) -> Vec<Motif> {
         let old = lined_up(before, piece, side, mv.from);
         let lines = lined_up(&now, piece, side, to);
         found.extend(lines.into_iter().filter(|l| !old.contains(l)).filter_map(|(f, b)| pin_or_skewer(&now, piece, f, b)));
+        if found.is_empty() {
+            let had = if p.board().piece_on(mv.from) == Some(piece) { attacks(piece, side, mv.from, before.occupied()) } else { BitBoard::EMPTY };
+            let hit = attacks(piece, side, to, now.occupied()) & !had & now.colors(!side) & !now.pieces(Piece::King);
+            let prey = hit.into_iter().filter(|&s| now.piece_on(s) != Some(piece) && threatened(&now, s, value(piece))).max_by_key(|&s| now.piece_on(s).map_or(0, value));
+            found.extend(prey.map(|s| Motif::Attack { target: target(&now, s) }));
+        }
     }
     let sliders = (now.colors(side) & !to.bitboard())
         .into_iter()
@@ -194,7 +208,64 @@ pub fn motifs(p: &Position, uci: &str) -> Vec<Motif> {
             }
         }
     }
+    if let Some(next) = now.null_move() {
+        let lost = trapped(before, &now, &next);
+        found.extend(lost.map(|s| Motif::Trap { target: target(&now, s) }));
+        found.extend(mate_in_one(&next).map(|s| Motif::MateThreat { square: s.to_string() }));
+    }
+    found.sort_by_key(weight);
     found
+}
+
+/// The most telling motif comes first.
+fn weight(motif: &Motif) -> u8 {
+    match motif {
+        Motif::BackRankMate | Motif::SmotheredMate | Motif::Checkmate => 0,
+        Motif::Promotion => 1,
+        Motif::DoubleCheck => 2,
+        Motif::Fork { .. } => 3,
+        Motif::Trap { .. } => 4,
+        Motif::MateThreat { .. } => 5,
+        Motif::Skewer { .. } | Motif::DiscoveredAttack { .. } => 6,
+        Motif::Pin { .. } => 7,
+        Motif::Attack { .. } => 8,
+    }
+}
+
+/// The square a mate in one is given on, if the side to move has one.
+fn mate_in_one(board: &Board) -> Option<Square> {
+    let mut found = None;
+    board.generate_moves(|set| {
+        for mv in set {
+            let next = after(board, mv);
+            if !next.checkers().is_empty() && !next.generate_moves(|_| true) {
+                found = Some(mv.to);
+                return true;
+            }
+        }
+        false
+    });
+    found
+}
+
+/// A piece that a move has newly put in danger, and that no reply can save. `next` is the
+/// position after the move as if the other side passed.
+fn trapped(before: &Board, now: &Board, next: &Board) -> Option<Square> {
+    let side = next.side_to_move();
+    let prey = now.colors(!side) & !now.pieces(Piece::King) & !now.pieces(Piece::Pawn);
+    prey.into_iter().filter(|&s| winnable(next, s) >= 2 && winnable(before, s) == 0).find(|&s| {
+        let mut lost = true;
+        now.generate_moves(|set| {
+            for mv in set {
+                let taken = if now.color_on(mv.to) == Some(side) { now.piece_on(mv.to).map_or(0, value) } else { 0 };
+                let reply = after(now, mv);
+                let stands = if mv.from == s { mv.to } else { s };
+                lost &= winnable(&reply, stands).max(winnable(&reply, mv.to)) > taken;
+            }
+            !lost
+        });
+        lost
+    })
 }
 
 fn fork(board: &Board, piece: Piece, side: Color, from: Square) -> Option<Motif> {
@@ -252,14 +323,17 @@ fn is_settled(board: &Board) -> bool {
     enemy.into_iter().all(|s| winnable(board, s) == 0)
 }
 
+/// How far a line is trusted. Its last moves are only guesses.
+const LINE_LIMIT: usize = 12;
+
 /// Plays out a line and reports what it wins, up to its last settled position, so a line
 /// that stops in the middle of a trade is never counted as a gain.
 pub fn line_result(p: &Position, line: &[String]) -> Option<LineResult> {
     let us = p.turn();
     let mut at = p.clone();
     let mut tally = Tally::default();
-    let mut result = LineResult { gain: 0, phrase: None, mate: false, plies: 0 };
-    for (i, uci) in line.iter().enumerate() {
+    let mut result = LineResult { gain: 0, phrase: None, cost: None, mate: false, plies: 0 };
+    for (i, uci) in line.iter().take(LINE_LIMIT).enumerate() {
         let mv = at.parse_uci(uci).ok()?;
         tally.record(captured(&at, mv), mv.promotion, at.turn() == us);
         at.play_uci(uci).ok()?;
@@ -268,7 +342,7 @@ pub fn line_result(p: &Position, line: &[String]) -> Option<LineResult> {
             result.mate = at.turn() != us;
         }
         if mated || is_settled(at.board()) {
-            result = LineResult { gain: tally.net(), phrase: tally.phrase(), plies: i + 1, ..result };
+            result = LineResult { gain: tally.net(), phrase: tally.phrase(), cost: tally.swapped().phrase(), plies: i + 1, ..result };
         }
     }
     Some(result)
@@ -292,6 +366,10 @@ impl Tally {
         self.promoted += promotion.map_or(0, |p| value(p) - 1) * if ours { 1 } else { -1 };
     }
 
+    fn swapped(&self) -> Self {
+        Self { won: self.lost, lost: self.won, promoted: -self.promoted }
+    }
+
     fn net(&self) -> i32 {
         let sum = |counts: &[i32; 5]| counts.iter().zip(COUNTED).map(|(n, p)| n * value(p)).sum::<i32>();
         sum(&self.won) - sum(&self.lost) + self.promoted
@@ -301,8 +379,8 @@ impl Tally {
         if self.net() <= 0 {
             return None;
         }
-        if self.promoted != 0 {
-            return (self.promoted > 0).then(|| "a new queen".to_string());
+        if self.promoted < 0 {
+            return None;
         }
         // Cancel equal trades, counting a bishop and a knight as equal.
         let (mut won, mut lost) = (self.won, self.lost);
@@ -312,6 +390,10 @@ impl Tally {
             lost[b] -= traded;
         }
         let mut parts = Vec::new();
+        if self.promoted > 0 {
+            let whole = self.promoted == value(Piece::Queen) - value(Piece::Pawn);
+            parts.push(if whole { "a new queen" } else { "a new piece" }.to_string());
+        }
         if won[1] == 1 && won[0] == 0 && lost[2] + lost[3] == 1 && lost[0] + lost[1] == 0 {
             parts.push("the exchange".to_string());
             (won[1], lost[2], lost[3]) = (0, 0, 0);

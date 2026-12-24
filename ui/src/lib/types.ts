@@ -58,6 +58,11 @@ export type MoveClass =
   | 'brilliant' | 'great' | 'best' | 'excellent' | 'good' | 'book' | 'forced'
   | 'inaccuracy' | 'miss' | 'mistake' | 'blunder'
 
+/** What a mistake is about. */
+export type About =
+  | 'mated' | 'missedMate' | 'hanging' | 'fork' | 'pin' | 'skewer' | 'discovery' | 'trap' | 'material' | 'missedCapture' | 'missedWin'
+  | 'kingSafety' | 'chased' | 'threat' | 'passedPawn' | 'pawns' | 'trade' | 'development'
+
 export interface ReviewedMove {
   uci: string
   san: string
@@ -69,7 +74,8 @@ export interface ReviewedMove {
   bestUci: string | null
   bestSan: string | null
   bestLine: string[]
-  explanation: { text: string; bestText: string | null; motifs: { kind: string }[] }
+  /** Reviews from before there were reasons have only the texts. */
+  explanation: { text: string; bestText: string | null; motifs: { kind: string }[]; about?: About | null; line?: string[]; marks?: string[] }
 }
 
 export interface SideSummary {
@@ -141,6 +147,7 @@ export interface Practice {
   rating: { rating: number; deviation: number }
   solved: number; attempted: number; streak: number; today: number
   themes: [string, number, number][]
+  themesToday: [string, number][]
   history: [number, number][]
   /** How much was practised, by day. */
   activity: [number, number][]
@@ -162,10 +169,16 @@ export interface Endgame {
 export interface Tally { wins: number; draws: number; losses: number }
 export interface Insights {
   games: number; reviewed: number; white: Tally; black: Tally
-  classes: [MoveClass, number][]; weaknesses: [string, number][]
+  classes: [MoveClass, number][]
   phases: [number | null, number | null, number | null]
   accuracy: { gameId: number; playedAt: number; accuracy: number }[]
   openings: { name: string; side: Side; games: number; record: Tally; accuracy: number | null }[]
 }
+
+/** What a kind of mistake costs in an average game, in winning chances; `before` is the same for earlier games. */
+export interface Habit { about: About; count: number; countBefore: number; cost: number; before: number | null }
+export interface ClockUse { games: number; moves: number; mistakes: number; lowMoves: number; lowMistakes: number; rushed: number; leftInLosses: number | null }
+export interface Week { games: number; reviewed: number; record: Tally; accuracy: number | null; accuracyBefore: number | null; practised: number }
+export interface Coach { games: number; habits: Habit[]; clock: ClockUse; week: Week }
 
 export interface Theory { names: ({ eco: string; name: string } | null)[]; bookPlies: number }

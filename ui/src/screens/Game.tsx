@@ -6,11 +6,12 @@ import { backend, message } from '../lib/backend'
 import { isBlank } from '../lib/boards'
 import { asGood } from '../lib/judge'
 import { CLASSES, CLASS_ORDER, ERRORS, scoreText, winChance } from '../lib/classes'
+import { marked, timeSpent } from '../lib/coach'
 import { START_FEN, nameLine, viewOf, writePgn } from '../lib/rules'
 import { sounds, soundForMove } from '../lib/sound'
 import { useStore } from '../lib/store'
 import { addLine, addMove, header, isMainline, mainline, movesTo, promote, removeFrom, setComment, setGlyph } from '../lib/tree'
-import type { GameRow as Row, GameTree, Review, ReviewedMove, Side, Theory } from '../lib/types'
+import type { GameRow as Row, GameTree, MoveInfo, Review, ReviewedMove, Side, Theory } from '../lib/types'
 import { BoardTabs } from '../parts/BoardTabs'
 import { Editor } from '../parts/Editor'
 import { Explorer } from '../parts/Explorer'
@@ -19,12 +20,15 @@ import { Graph } from '../parts/Graph'
 import { Intake } from '../parts/Intake'
 import { Menu } from '../parts/Menu'
 import { MoveList } from '../parts/MoveList'
-import { PlayerBar, playerOf } from '../parts/Players'
+import { clockText, PlayerBar, playerOf } from '../parts/Players'
 import { Rim } from '../parts/Rim'
 import { Tablebase } from '../parts/Tablebase'
 import { useEngine } from '../parts/useEngine'
 
 interface Retry { index: number; state: 'trying' | 'checking' | 'right' | 'wrong'; san?: string }
+/** A line played out on the board to show a point. The game itself stays as it is. */
+interface Demo { at: number; from: number; kind: 'why' | 'best'; title: string; text: string; fens: string[]; moves: MoveInfo[]; step: number; running: boolean; marks: string[] }
+const DEMO_PACE = 1000
 
 export function Game() {
   const board = useStore((s) => s.board)
@@ -45,6 +49,8 @@ function Workspace({ onEdit }: { onEdit: (fen: string) => void }) {
   const blank = isBlank({ tree, row })
   const [retry, setRetry] = useState<Retry | null>(null)
   const [theory, setTheory] = useState<Theory | null>(null)
+  const [demoed, setDemo] = useState<Demo | null>(null)
+  const demo = demoed?.at === at && tab === 'review' ? demoed : null
 
   const node = tree.nodes[at]!
   const view = viewOf(node.fen, tree.chess960)
@@ -63,10 +69,28 @@ function Workspace({ onEdit }: { onEdit: (fen: string) => void }) {
     select(id)
   }, [tree, at, select])
 
+  /** Plays a line on the board, from a position of the game. */
+  const demonstrate = (kind: Demo['kind'], from: number, line: string[], title: string, text: string, marks: string[] = []) => {
+    const named = nameLine(tree.nodes[from]!.fen, line, tree.chess960)
+    if (!named.length) return
+    setDemo({ at, from, kind, title, text, marks, fens: [tree.nodes[from]!.fen, ...named.map(([, fen]) => fen)], moves: named.map(([m]) => m), step: 0, running: true })
+  }
+  const demoTo = useCallback((target: number, running = false) => setDemo((d) => {
+    if (!d || target < 0 || target >= d.fens.length) return d
+    if (target > d.step) soundForMove(d.moves[target - 1]!)
+    return { ...d, step: target, running: running && target < d.fens.length - 1 }
+  }), [])
+  useEffect(() => {
+    if (!demo?.running) return
+    const timer = setTimeout(() => demoTo(demo.step + 1, true), demo.step ? DEMO_PACE : DEMO_PACE / 2)
+    return () => clearTimeout(timer)
+  }, [demo, demoTo])
+
   const step = useCallback((by: 'first' | 'back' | 'next' | 'last') => {
+    if (demo) return demoTo({ first: 0, back: demo.step - 1, next: demo.step + 1, last: demo.fens.length - 1 }[by])
     const target = { first: 0, back: node.parent ?? 0, next: node.children[0] ?? at, last: main.at(-1)! }[by]
     if (target !== at) show(target)
-  }, [node, at, main, show])
+  }, [node, at, main, show, demo, demoTo])
 
   useEffect(() => {
     const press = (e: KeyboardEvent) => {
@@ -150,7 +174,11 @@ function Workspace({ onEdit }: { onEdit: (fen: string) => void }) {
   ]
 
   const arrows: Arrow[] = []
-  if (tab === 'review' && reviewed?.bestUci && !retry && ERRORS.has(reviewed.class)) {
+  if (demo) {
+    for (const square of marked(demo.fens, demo.step, demo.marks, reviewed?.explanation.about)) arrows.push({ from: square, to: square, tone: 'threat' })
+  } else if (tab === 'review' && reviewed?.bestUci && !retry && ERRORS.has(reviewed.class)) {
+    const reply = reviewed.explanation.about ? reviewed.explanation.line?.[0] : null
+    if (reply) arrows.push({ from: reply.slice(0, 2), to: reply.slice(2, 4), tone: 'threat' })
     // Shown over the position after the move, as "this was the idea instead".
     arrows.push({ from: reviewed.bestUci.slice(0, 2), to: reviewed.bestUci.slice(2, 4), tone: 'best' })
   }
@@ -158,7 +186,9 @@ function Workspace({ onEdit }: { onEdit: (fen: string) => void }) {
   if (tab === 'analysis' && engineOn && topMove) arrows.push({ from: topMove.slice(0, 2), to: topMove.slice(2, 4), tone: 'best' })
 
   const score = (tab === 'analysis' ? live?.lines[0]?.score : null) ?? (index >= 0 ? review?.scores[index] : null) ?? null
-  const last = node.uci && !retry ? { from: node.uci.slice(0, 2), to: landing(node.uci, node.san, node.ply) } : null
+  const shown = demo ? viewOf(demo.fens[demo.step]!, tree.chess960) : view
+  const made = demo && demo.step > 0 ? demo.moves[demo.step - 1]! : null
+  const last = demo ? made && { from: made.from, to: made.to } : node.uci && !retry ? { from: node.uci.slice(0, 2), to: landing(node.uci, node.san, node.ply) } : null
   const [top, bottom]: Side[] = orientation === 'white' ? ['black', 'white'] : ['white', 'black']
   const clockOf = (side: Side) => {
     for (let id: number | null = at; id !== null; id = tree.nodes[id]!.parent) {
@@ -178,9 +208,9 @@ function Workspace({ onEdit }: { onEdit: (fen: string) => void }) {
         <div className="stage">
           <Rim score={score} orientation={orientation} />
           <Board
-            fen={node.fen} orientation={orientation} moves={view.moves} check={view.check} lastMove={last} arrows={arrows}
-            movable={progress || (retry && retry.state !== 'trying') ? null : 'both'}
-            badge={tab === 'review' && reviewed && last && !retry ? { square: last.to, kind: reviewed.class } : null}
+            fen={demo ? demo.fens[demo.step]! : node.fen} orientation={orientation} moves={shown.moves} check={shown.check} lastMove={last} arrows={arrows}
+            movable={progress || demo || (retry && retry.state !== 'trying') ? null : 'both'}
+            badge={tab === 'review' && reviewed && last && !retry && !demo ? { square: last.to, kind: reviewed.class } : null}
             pieceSet={settings.pieces} coordinates={settings.coordinates} onMove={play}
           />
         </div>
@@ -198,16 +228,15 @@ function Workspace({ onEdit }: { onEdit: (fen: string) => void }) {
           <>
             {retry
               ? <RetryCard retry={retry} target={review.moves[retry.index]!} onAgain={() => setRetry({ ...retry, state: 'trying' })} onDone={() => { setRetry(null); select(main[retry.index + 1]!) }} />
+              : demo
+                ? <DemoCard demo={demo} onStep={demoTo} onAgain={() => setDemo({ ...demo, step: 0, running: true })} onDone={() => setDemo(null)}
+                    onKeep={() => { const { from, moves } = demo; const line = addLine(tree, from, moves.map((m) => m.uci)); setDemo(null); setTree(line.tree, line.id); setTab('analysis') }} />
               : index === 0
                 ? <Overview review={review} tree={tree} row={row} onNext={() => step('next')} graph={graph} />
                 : <Verdict move={reviewed} review={review} index={index} tree={tree} at={at} onRetry={beginRetry}
-                    onShowBest={() => {
-                      const parent = main[index - 1]!
-                      const { bestLine, bestUci } = reviewed!
-                      const line = addLine(tree, parent, bestLine.length ? bestLine : [bestUci!])
-                      const first = line.tree.nodes[parent]!.children.find((c) => line.tree.nodes[c]!.uci === bestUci)
-                      setTree(line.tree, first ?? line.id)
-                    }}
+                    time={reviewed ? timeSpent(main.slice(0, index + 1).map((id) => tree.nodes[id]!.clock), index, row?.game.timeControl || header(tree, 'TimeControl') || '') : null}
+                    onShowWhy={() => demonstrate('why', at, reviewed!.explanation.line!, reviewed!.explanation.about ? `Why not ${reviewed!.san}` : `After ${reviewed!.san}`, reviewed!.explanation.text, reviewed!.explanation.marks)}
+                    onShowBest={() => demonstrate('best', main[index - 1]!, (reviewed!.bestLine.length ? reviewed!.bestLine : [reviewed!.bestUci!]).slice(0, 8), `${reviewed!.bestSan} instead`, reviewed!.explanation.bestText ?? '')}
                     onKey={(i) => show(main[i + 1]!)} onReturn={() => { let id = at; while (!isMainline(tree, id)) id = tree.nodes[id]!.parent!; show(id) }} />}
             {!overview && graph}
           </>
@@ -372,9 +401,27 @@ function Overview({ review, tree, row, onNext, graph }: { review: Review; tree: 
 
 const article = (word: string) => (/^[aeiou]/i.test(word) ? 'an' : 'a')
 
-function Verdict({ move, review, index, tree, at, onRetry, onShowBest, onKey, onReturn }: {
+/** The line on the board, with its moves to step through. */
+function DemoCard({ demo, onStep, onAgain, onKeep, onDone }: { demo: Demo; onStep: (step: number) => void; onAgain: () => void; onKeep: () => void; onDone: () => void }) {
+  const ply = (i: number) => { const [, turn, , , , move] = demo.fens[i]!.split(' '); return turn === 'w' ? `${move}. ` : i ? '' : `${move}... ` }
+  return (
+    <div className="verdict demo">
+      <h2>{demo.title}</h2>
+      <p>{demo.text}</p>
+      <div className="demo-line">{demo.moves.map((m, i) => <button key={i} aria-current={demo.step === i + 1 || undefined} onClick={() => onStep(i + 1)}><span className="faint">{ply(i)}</span>{m.san}</button>)}</div>
+      <div className="actions">
+        <button className="btn main" onClick={onDone}>Back to the game</button>
+        <button className="btn" disabled={demo.running} onClick={onAgain}>Play it again</button>
+        <button className="btn plain" title="Adds these moves to the game as a side line" onClick={onKeep}>Look deeper</button>
+      </div>
+    </div>
+  )
+}
+
+function Verdict({ move, review, index, tree, at, time, onRetry, onShowWhy, onShowBest, onKey, onReturn }: {
   move?: ReviewedMove; review: Review; index: number; tree: Parameters<typeof playerOf>[0]; at: number
-  onRetry: () => void; onShowBest: () => void; onKey: (i: number) => void; onReturn: () => void
+  time: { spent: number; left: number } | null
+  onRetry: () => void; onShowWhy: () => void; onShowBest: () => void; onKey: (i: number) => void; onReturn: () => void
 }) {
   if (!move) {
     return (
@@ -394,9 +441,12 @@ function Verdict({ move, review, index, tree, at, onRetry, onShowBest, onKey, on
     <div className="verdict">
       <h2><span className={`badge c-${move.class}`}>{CLASSES[move.class].symbol}</span>{move.san} {title}</h2>
       <p>{move.explanation.text}</p>
-      {move.explanation.bestText && <p className="quiet">{move.explanation.bestText}</p>}
+      {/* "Misses Nxe5, which wins a pawn" has said it already. */}
+      {move.explanation.bestText && !(move.bestSan && move.explanation.text.includes(move.bestSan)) && <p className="quiet">{move.explanation.bestText}</p>}
+      {bad && time && <p className="quiet">{move.san} took {Math.round(time.spent) === 1 ? '1 second' : time.spent < 60 ? `${Math.round(time.spent)} seconds` : clockText(time.spent)}, with {clockText(time.left)} on the clock.</p>}
       <div className="actions">
         {bad && move.bestUci && <button className="btn main" onClick={onRetry}>Try again</button>}
+        {bad && Boolean(move.explanation.line?.length) && <button className="btn" onClick={onShowWhy}>{move.explanation.about ? 'Show why' : 'Show what follows'}</button>}
         {bad && move.bestUci && <button className="btn" onClick={onShowBest}>Show {move.bestSan}</button>}
         {next !== undefined && <button className={`btn ${bad ? 'plain' : ''}`} onClick={() => onKey(next)}>Next key moment</button>}
       </div>

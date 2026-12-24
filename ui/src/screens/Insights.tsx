@@ -1,15 +1,12 @@
 import { useEffect, useState } from 'react'
 import { backend, message } from '../lib/backend'
 import { CLASSES, CLASS_ORDER } from '../lib/classes'
+import { change, clockFacts, focusOf, HABITS, shareOf } from '../lib/coach'
 import { useStore } from '../lib/store'
-import type { Insights as Data, Practice, Tally } from '../lib/types'
+import type { Coach, Insights as Data, Practice, Tally } from '../lib/types'
 import { Batch } from '../parts/Batch'
 import { Trend } from '../parts/Trend'
 
-const WEAK: Record<string, string> = {
-  fork: 'Forks', pin: 'Pins', skewer: 'Skewers', discoveredAttack: 'Discovered attacks', doubleCheck: 'Double checks',
-  backRankMate: 'Back-rank mates', smotheredMate: 'Smothered mates', checkmate: 'Checkmates', promotion: 'Pawn promotions',
-}
 /** Reviewed games needed before calling one phase the weakest. */
 const ENOUGH = 5
 const played = (t: Tally) => t.wins + t.draws + t.losses
@@ -19,10 +16,11 @@ export function Insights() {
   const { tell, go, openGame, practise, libraryVersion } = useStore()
   const [data, setData] = useState<Data | null>(null)
   const [practice, setTraining] = useState<Practice | null>(null)
+  const [coach, setCoach] = useState<Coach | null>(null)
   useEffect(() => {
-    Promise.all([backend.insights(), backend.practice()]).then(([d, p]) => { setData(d); setTraining(p) }, (e) => tell(message(e), true))
+    Promise.all([backend.insights(), backend.practice(), backend.coach()]).then(([d, p, c]) => { setData(d); setTraining(p); setCoach(c) }, (e) => tell(message(e), true))
   }, [tell, libraryVersion])
-  if (!data || !practice) return null
+  if (!data || !practice || !coach) return null
   if (!data.games) {
     return (
       <div className="page" style={{ maxWidth: 620, paddingTop: '16vh' }}>
@@ -37,6 +35,9 @@ export function Insights() {
   const moves = data.classes.reduce((n, [, c]) => n + c, 0)
   const counts = new Map(data.classes)
   const most = Math.max(1, ...counts.values())
+  const habits = coach.habits.filter((h) => h.count > 0).slice(0, 8)
+  const focus = focusOf(coach, (cure) => cure.puzzles)
+  const facts = clockFacts(coach.clock)
   return (
     <div className="page">
       <header><div>
@@ -55,6 +56,19 @@ export function Insights() {
         </section>
       )}
       <div className="two">
+        {habits.length > 0 && (
+          <section>
+            <h2>What your mistakes are about</h2>
+            <p className="quiet">Each one’s share of what your mistakes cost you, in your last {coach.games === 1 ? 'reviewed game' : `${coach.games} reviewed games`}.{habits.some((h) => change(h) !== null) && ' Up and down compare the cost with the games before those.'}</p>
+            <div className="bars habits">
+              {habits.map((h) => (
+                <div key={h.about}><span>{HABITS[h.about].name}</span><i className="track"><i style={{ width: `${(h.cost / habits[0]!.cost) * 100}%` }} /></i>
+                  <span>{shareOf(coach, h) || '<1'}%{change(h) !== null && <small className={change(h)! < 0 ? 'better' : 'worse'}>{change(h)! < 0 ? `Down ${-change(h)!}%` : `Up ${change(h)}%`}</small>}</span></div>
+              ))}
+            </div>
+            {focus && <button className="btn" style={{ marginTop: 16 }} onClick={() => practise('puzzles', { kind: 'puzzles', theme: HABITS[focus.about].puzzles })}>Work on {HABITS[focus.about].said}</button>}
+          </section>
+        )}
         {moves > 0 && (
           <section>
             <h2>How your moves are judged</h2>
@@ -67,18 +81,13 @@ export function Insights() {
             </div>
           </section>
         )}
-        {data.weaknesses.reduce((n, [, c]) => n + c, 0) >= 5 && (
-          <section>
-            <h2>What your errors allow</h2>
-            <div className="bars plain">
-              {data.weaknesses.slice(0, 6).map(([id, n]) => (
-                <div key={id}><span>{WEAK[id] ?? id}</span><i className="track"><i style={{ width: `${(n / data.weaknesses[0]![1]) * 100}%` }} /></i><span>{n}</span></div>
-              ))}
-            </div>
-            <button className="btn" style={{ marginTop: 14 }} onClick={() => { practise('puzzles', { kind: 'mistakes' }) }}>Practise your mistakes</button>
-          </section>
-        )}
       </div>
+      {facts.length > 0 && (
+        <section>
+          <h2>How you use your time</h2>
+          <div className="facts">{facts.map((f) => <div key={f.figure + f.text}><span className="number">{f.figure}</span><p>{f.text}</p></div>)}</div>
+        </section>
+      )}
       {data.openings.length > 0 && (
         <section>
           <h2>Openings</h2>

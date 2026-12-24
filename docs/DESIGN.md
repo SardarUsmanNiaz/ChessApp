@@ -10,15 +10,15 @@ Everything feeds one idea: *your own games are the curriculum.*
 
 | Area | What it does |
 |---|---|
-| **Home** | What to do next: a game to review, today's training, a practice calendar |
+| **Home** | What to do next: a game to review, training built around what costs you most, how the week went, a practice calendar |
 | **Play** | Human-like bots with personalities, clocks, takebacks, hints, Chess960 |
-| **Review** | The flagship. Accuracy, move classes, key moments, explanations, retry-your-mistakes |
+| **Review** | The flagship. Accuracy, move classes, key moments, reasons that play out on the board, retry-your-mistakes |
 | **Analysis** | A workspace of open boards. Paste, open or set up anything; multi-line engine, variations, notes, explorer, tablebase |
 | **Library** | Chess.com and Lichess sync, PGN import/export, search and filters |
 | **Puzzles** | Adaptive puzzles, themes, mate patterns, rush, missed puzzles, your own mistakes |
 | **Learn** | Interactive lessons, board vision, endings against perfect defence |
 | **Openings** | Ready-made repertoires and your own lines, practised as whole lines; gaps found in your games |
-| **Insights** | Accuracy by phase, openings, time use, recurring weaknesses |
+| **Insights** | Accuracy by phase, what mistakes are about and what they cost, time use, openings |
 
 Across all of it: command palette, full keyboard control, dark and light themes, board and piece themes, designed sound, onboarding, backup and restore.
 
@@ -34,6 +34,7 @@ Across all of it: command palette, full keyboard control, dark and light themes,
 | Bots | Maia-2 through ONNX Runtime, Stockfish above its range | MIT; predicts human moves by rating | Maia-1: GPL. Maia-3: AGPL. Weakened Stockfish alone: inhuman mistakes |
 | Storage | SQLite | One local file, easy to back up | |
 | The old name | On first start the library of Tabiya, as the app was called, is copied over; the old file is only read | Nobody loses a game over a name | Keeping the old folder name for ever |
+| If the display stops | The app starts again with its boards, three times at most, then says why | WebView2 runs in its own processes, and overlays such as RivaTuner can bring them down. Seen in testing | An empty window |
 | Puzzles, openings | Lichess databases | CC0 | |
 
 **Licensing:** our own code links no GPL code, so its licence stays the owner's choice. Stockfish is GPL-3.0; we ship it unmodified as a separate program with its licence and a source link.
@@ -58,6 +59,24 @@ Every answer, alternative and refutation in the lessons and repertoires is check
 - **Move classes** use win chance lost, with Chess.com's published bands: 2, 5, 10 and 20 points.
 - Forced and book moves never earn praise. Short games show no accuracy rather than a misleading one.
 - Every explanation comes from a verified engine line or a board fact checked in code. If we cannot prove a reason, we show the line and say nothing more.
+
+## The coach
+
+A mistake is explained by playing out two lines from the same position: what happened, and what was better. A reason must be true of the first and not of the second. Material is counted over the whole line, the move itself included, so an even trade is never called a loss. If nothing passes, the review gives the change in winning chances and offers to show what follows.
+
+Each reason also has a subject: loose pieces, forks, king safety and so on. Over the last 20 reviewed games these become habits, ranked by the winning chances they cost and compared with the 40 games before. The costliest one with puzzles decides half of the day's puzzles; the costliest of all decides the lesson. A habit needs three cases in five games before the app speaks of it, and a change needs to be 25% or more.
+
+Clock times say two things: which mistakes were rushed (under a third of the player's usual time, with over a third of the clock left), and whether they go wrong more often when short of time.
+
+How it was tested: on Lichess games from January 2013, every claim was checked again with a separate chess library.
+
+| Games | Mistakes with a reason | Claims confirmed | False |
+|---|---|---|---|
+| 41 used while building it | 453 of 577 (before: 300) | 511 | 0 |
+| 40 kept aside, one false claim found and fixed | 416 of 586 (before: 291) | 471 | 0 |
+| 47 of one player, looked at only once it was finished | 490 of 692 | 571 | 0 |
+
+`cargo run --release -p chess-services --example explanations` measures this on any games.
 
 ## Architecture
 

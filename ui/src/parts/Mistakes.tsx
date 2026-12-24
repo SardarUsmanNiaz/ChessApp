@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { backend, message } from '../lib/backend'
+import { asTold } from '../lib/coach'
 import { asGood } from '../lib/judge'
 import { playMove, viewOf } from '../lib/rules'
 import { sounds, soundForMove } from '../lib/sound'
@@ -36,10 +37,6 @@ export function Mistakes({ onLeave }: { onLeave: () => void }) {
 }
 
 /** Turns a note such as "Allows Qxf7#." into a sentence about the move that was played. */
-const asTold = (san: string, note: string) => note.startsWith('Winning chances fall')
-  ? `In your game you played ${san}. ${note.replace('Winning chances fall', 'Your winning chances fell')}`
-  : `In your game you played ${san}, which ${note.charAt(0).toLowerCase()}${note.slice(1)}`
-
 function OneMistake({ card, results, total, onDone, onLeave }: { card: Card; results: boolean[]; total: number; onDone: (ok: boolean) => void; onLeave: () => void }) {
   const { tell, openGame } = useStore()
   const [state, setState] = useState<'yours' | 'checking' | 'right' | 'wrong'>('yours')

@@ -1,6 +1,6 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
 import type {
-  Best, Card, CardCounts, CardKind, Endgame, Explored, Filter, Gap, GameRow, ImportedGame, Insights, Limit, Masters, Practice, Puzzle, Review, Setup, Side, Snapshot, Theory,
+  Best, Card, CardCounts, CardKind, Coach, Endgame, Explored, Filter, Gap, GameRow, ImportedGame, Insights, Limit, Masters, Practice, Puzzle, Review, Setup, Side, Snapshot, Theory,
 } from './types'
 
 function listen<T>(handler?: (value: T) => void) {
@@ -65,8 +65,10 @@ export const backend = {
   masterGame: (id: string) => invoke<string>('master_game', { id }),
   endgame: (fen: string) => invoke<Endgame | null>('endgame', { fen }),
   insights: () => invoke<Insights>('insights'),
+  coach: () => invoke<Coach>('coach', { now: now() }),
   backUp: (path: string) => invoke<void>('back_up', { path }),
   restore: (path: string) => invoke<void>('restore', { path }),
+  displayFailed: () => invoke<boolean>('display_failed'),
   openedFile: () => invoke<string | null>('opened_file'),
   showNotices: () => invoke<void>('show_notices'),
   setting: (key: string) => invoke<string | null>('get_setting', { key }),

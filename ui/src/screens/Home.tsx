@@ -1,10 +1,11 @@
 import { Check } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { backend, message } from '../lib/backend'
+import { change, focusOf, HABITS, improved, shareOf, weekHeadline } from '../lib/coach'
 import { LESSONS, nextLesson } from '../lib/lessons'
 import { calendar, planFor, type Task } from '../lib/plan'
 import { useStore } from '../lib/store'
-import type { Best, CardCounts, GameRow as Row, Practice } from '../lib/types'
+import type { Best, CardCounts, Coach, GameRow as Row, Practice } from '../lib/types'
 import { Accounts } from '../parts/Accounts'
 import { Diagram } from '../parts/Diagram'
 import { finalOf, GameRow, Outcome, outcomeOf, rivalOf, when } from '../parts/GameRow'
@@ -51,18 +52,25 @@ export function Home() {
 
 function Today({ games }: { games: Row[] }) {
   const { go, tell, openGame, practise, leaving, libraryVersion, syncing } = useStore()
-  const [data, setData] = useState<{ practice: Practice; mistakes: CardCounts; openings: CardCounts; bests: Best[] } | null>(null)
+  const [data, setData] = useState<{ practice: Practice; mistakes: CardCounts; openings: CardCounts; bests: Best[]; coach: Coach } | null>(null)
   useEffect(() => {
-    Promise.all([backend.practice(), backend.cardCounts('mistake'), backend.cardCounts('opening'), backend.bests()])
-      .then(([practice, mistakes, openings, bests]) => setData({ practice, mistakes, openings, bests }), (e) => tell(message(e), true))
+    Promise.all([backend.practice(), backend.cardCounts('mistake'), backend.cardCounts('opening'), backend.bests(), backend.coach()])
+      .then(([practice, mistakes, openings, bests, coach]) => setData({ practice, mistakes, openings, bests, coach }), (e) => tell(message(e), true))
   }, [tell, libraryVersion])
   if (!data) return null
-  const { practice, mistakes, openings, bests } = data
-  const lesson = nextLesson(new Set(LESSONS.filter((l) => bests.some((b) => b.mode === `lesson:${l.id}`)).map((l) => l.id)))
-  const plan = planFor({ today: practice.today, mistakes, openings, bests, lesson })
+  const { practice, mistakes, openings, bests, coach } = data
+  // The day is built around what costs this player the most.
+  const costly = focusOf(coach)
+  const weak = focusOf(coach, (cure) => cure.puzzles)
+  const theme = weak && HABITS[weak.about].puzzles
+  const focus = weak && { name: HABITS[weak.about].said, done: practice.themesToday.find(([id]) => id === theme)?.[1] ?? 0 }
+  const taken = new Set(LESSONS.filter((l) => bests.some((b) => b.mode === `lesson:${l.id}`)).map((l) => l.id))
+  const lesson = nextLesson(taken, costly && HABITS[costly.about].lesson)
+  const plan = planFor({ focus, today: practice.today, mistakes, openings, bests, lesson })
   const start: Record<Task['id'], () => void> = {
     mistakes: () => practise('puzzles', { kind: 'mistakes' }),
     openings: () => practise('openings', { kind: 'due' }),
+    focus: () => practise('puzzles', { kind: 'puzzles', theme }),
     puzzles: () => practise('puzzles', { kind: 'puzzles', theme: null }),
     lesson: () => (lesson ? practise('learn', { kind: 'lesson', id: lesson.id }) : go('learn')),
   }
@@ -107,6 +115,7 @@ function Today({ games }: { games: Row[] }) {
           {step && <button className="btn main" onClick={start[step.id]}>{share ? 'Carry on' : 'Begin'}</button>}
         </section>
       </div>
+      <WeekStrip coach={coach} done={taken} />
       <div className="home-rest">
         <section>
           <div className="section-top"><h2>Latest games</h2><button className="btn plain" onClick={() => go('library')}>All games</button></div>
@@ -118,6 +127,34 @@ function Today({ games }: { games: Row[] }) {
         </div>
       </div>
     </div>
+  )
+}
+
+/** The last seven days: how they went, what got better, and what still costs the most. */
+function WeekStrip({ coach, done }: { coach: Coach; done: Set<string> }) {
+  const { go, practise } = useStore()
+  const { week } = coach
+  const better = improved(coach)
+  const worst = focusOf(coach)
+  const title = weekHeadline(week) ?? (worst || better ? `Your last ${coach.games} reviewed games` : null)
+  if (!title) return null
+  const { wins, draws, losses } = week.record
+  const cure = worst && HABITS[worst.about]
+  const study = cure && !cure.puzzles && !done.has(cure.lesson!) ? cure.lesson : null
+  const work = () => (study ? practise('learn', { kind: 'lesson', id: study }) : practise('puzzles', { kind: 'puzzles', theme: cure!.puzzles }))
+  return (
+    <section className="week">
+      <div>
+        <h2>{title}</h2>
+        {week.games > 0 && <p>{wins} won, {draws} drawn, {losses} lost in the last seven days.{week.practised > 0 && ` You practised on ${week.practised === 7 ? 'all of them' : `${week.practised} of them`}.`}</p>}
+        <button className="btn plain" onClick={() => go('insights')}>See all insights</button>
+      </div>
+      {better && <div><h3>Getting better: {HABITS[better.about].said}</h3><p>{better.count ? `Costs you ${-change(better)!}% less than in the games before.` : `None in your last ${coach.games} reviewed games.`}</p></div>}
+      {worst && cure && (
+        <div><h3>Costs you the most: {cure.said}</h3><p>{worst.count} times in your last {coach.games} reviewed games, and {shareOf(coach, worst)}% of what your mistakes cost you.</p>
+          <button className="btn" onClick={work}>{study ? 'Take the lesson' : cure.puzzles ? `Work on ${cure.said}` : 'Solve puzzles'}</button></div>
+      )}
+    </section>
   )
 }
 

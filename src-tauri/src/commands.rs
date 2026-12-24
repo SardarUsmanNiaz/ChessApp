@@ -2,6 +2,7 @@ use crate::App;
 use chess_core::rating::Rating;
 use chess_core::review::{EngineLine, Review, ReviewInput, review};
 use chess_core::{Position, openings};
+use chess_services::coach::Coach;
 use chess_services::bots::{Human, LOOK, LOOK_LINES, Maia};
 use chess_services::engine::{Engine, Limit, Setup, Snapshot};
 use chess_services::library::{Filter, GameRow, Library, games_from_pgn};
@@ -512,6 +513,12 @@ pub async fn endgame(app: State<'_, App>, fen: String) -> Answer<Option<Endgame>
     app.online.endgame(&Position::from_fen(&fen, false)?).await
 }
 
+/// What the latest reviewed games say about the player, and how the week went.
+#[tauri::command]
+pub fn coach(app: State<App>, now: i64) -> Answer<Coach> {
+    library(&app).coach(day(now))
+}
+
 #[tauri::command]
 pub fn insights(app: State<App>) -> Answer<Insights> {
     library(&app).insights()
@@ -525,6 +532,12 @@ pub fn back_up(app: State<App>, path: std::path::PathBuf) -> Answer<()> {
 #[tauri::command]
 pub fn restore(app: State<App>, path: std::path::PathBuf) -> Answer<()> {
     library(&app).restore(&path)
+}
+
+/// Whether the app had to start again because Windows stopped showing it.
+#[tauri::command]
+pub fn display_failed() -> bool {
+    crate::rescue::after_failure(std::env::args())
 }
 
 /// The game file the app was opened with, once.

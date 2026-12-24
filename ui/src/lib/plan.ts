@@ -1,13 +1,15 @@
 // What to do today: a short list made from what is due, what was missed and what comes next.
 import type { Best, CardCounts } from './types'
 
-export interface Task { id: 'mistakes' | 'openings' | 'puzzles' | 'lesson'; title: string; done: number; of: number }
+export interface Task { id: 'mistakes' | 'openings' | 'focus' | 'puzzles' | 'lesson'; title: string; done: number; of: number }
 
 const PUZZLES = 10
 const MOST_MISTAKES = 10
 const MOST_POSITIONS = 20
 
-export function planFor({ today, mistakes, openings, bests, lesson }: {
+export function planFor({ focus, today, mistakes, openings, bests, lesson }: {
+  /** What costs the player most, with how many puzzles about it were tried today. */
+  focus: { name: string; done: number } | null
   /** Puzzles tried today. */
   today: number
   mistakes: CardCounts
@@ -21,11 +23,15 @@ export function planFor({ today, mistakes, openings, bests, lesson }: {
     const of = Math.min(most, done + due)
     return of ? [{ id, title, done: Math.min(done, of), of }] : []
   }
+  const half = PUZZLES / 2
+  const focused = focus ? Math.min(focus.done, half, today) : 0
   const lessons = doneIn((m) => m.startsWith('lesson:'))
   return [
     ...cards('mistakes', 'Fix your own mistakes', mistakes.due, 'mistake', MOST_MISTAKES),
     ...cards('openings', 'Recall your openings', openings.due, 'opening', MOST_POSITIONS),
-    { id: 'puzzles', title: 'Solve puzzles', done: Math.min(today, PUZZLES), of: PUZZLES },
+    ...(focus
+      ? [{ id: 'focus' as const, title: `Work on ${focus.name}`, done: focused, of: half }, { id: 'puzzles' as const, title: 'Solve mixed puzzles', done: Math.min(today - focused, half), of: half }]
+      : [{ id: 'puzzles' as const, title: 'Solve puzzles', done: Math.min(today, PUZZLES), of: PUZZLES }]),
     ...(lesson || lessons ? [{ id: 'lesson' as const, title: lessons ? 'Take a lesson' : `Lesson: ${lesson!.name}`, done: Math.min(1, lessons), of: 1 }] : []),
   ]
 }
