@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 /// Each entry upgrades the file by one version. Never edit one that has shipped.
-const MIGRATIONS: [&str; 1] = ["
+const MIGRATIONS: [&str; 2] = ["
     CREATE TABLE games (
         id INTEGER PRIMARY KEY,
         source TEXT NOT NULL,
@@ -77,6 +77,18 @@ const MIGRATIONS: [&str; 1] = ["
         UNIQUE (kind, side, position)
     );
     CREATE INDEX cards_by_game ON cards (game_id);
+", "
+    -- 'rated' puzzles move the rating; others, such as a rush, only count as practice.
+    ALTER TABLE attempts ADD COLUMN mode TEXT NOT NULL DEFAULT 'rated';
+    CREATE INDEX attempts_by_code ON attempts (code);
+    -- Everything else that was practised, with a score to beat.
+    CREATE TABLE runs (
+        id INTEGER PRIMARY KEY,
+        mode TEXT NOT NULL,
+        score INTEGER NOT NULL,
+        at INTEGER NOT NULL
+    );
+    CREATE INDEX runs_by_mode ON runs (mode);
 "];
 
 /// How deep the opening tree goes.
@@ -251,6 +263,12 @@ impl Library {
     pub fn id_of(&self, source: Source, external_id: &str) -> Result<Option<i64>, String> {
         let sql = "SELECT id FROM games WHERE source = ?1 AND external_id = ?2";
         self.db.query_row(sql, params![source.name(), external_id], |r| r.get(0)).optional().map_err(fail)
+    }
+
+    /// A Chess.com game by the number at the end of its address.
+    pub fn by_number(&self, number: &str) -> Result<Option<i64>, String> {
+        let sql = "SELECT id FROM games WHERE source = 'chesscom' AND url LIKE '%/' || ?1";
+        self.db.query_row(sql, [number], |r| r.get(0)).optional().map_err(fail)
     }
 
     pub fn save_review(&self, id: i64, review: &str, white: Option<f64>, black: Option<f64>) -> Result<(), String> {

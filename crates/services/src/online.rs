@@ -57,6 +57,31 @@ pub struct Endgame {
 /// Tablebases cover positions with up to this many pieces, kings and pawns included.
 pub const TABLEBASE_PIECES: u32 = 7;
 
+/// Where a link to a single game points.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Link {
+    Lichess(String),
+    ChessCom(String),
+}
+
+pub fn game_link(text: &str) -> Option<Link> {
+    let address = text.trim().trim_start_matches("https://").trim_start_matches("http://").trim_start_matches("www.");
+    let (site, path) = address.split_once('/')?;
+    let mut parts = path.split(['/', '?', '#']);
+    match site {
+        "lichess.org" => {
+            // Game ids have 8 letters and digits; a player's own link carries 4 more.
+            let id = parts.next().filter(|id| matches!(id.len(), 8 | 12) && id.bytes().all(|b| b.is_ascii_alphanumeric()))?;
+            // Pages such as /training are words, not ids.
+            (id != "training" && id != "analysis").then(|| Link::Lichess(id[..8].into()))
+        }
+        "chess.com" if path.contains("game/") => {
+            parts.find(|p| p.len() >= 6 && p.bytes().all(|b| b.is_ascii_digit())).map(|id| Link::ChessCom(id.into()))
+        }
+        _ => None,
+    }
+}
+
 pub struct Online {
     http: reqwest::Client,
 }
@@ -92,6 +117,12 @@ impl Online {
             return Err("That game could not be found.".into());
         }
         self.fetch(&format!("https://explorer.lichess.ovh/masters/pgn/{id}"), &[]).await
+    }
+
+    /// A Lichess game as PGN, by the id in its address.
+    pub async fn lichess_game(&self, id: &str) -> Result<String, String> {
+        let answer = self.fetch(&format!("https://lichess.org/game/export/{id}"), &[("evals", "false"), ("clocks", "true")]).await;
+        answer.map_err(|e| if e.contains("(404)") { "Lichess has no game at that link.".into() } else { e })
     }
 
     /// `None` when the position has too many pieces to be solved, or castling is still possible.

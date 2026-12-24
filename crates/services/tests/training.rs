@@ -97,7 +97,7 @@ fn your_own_mistakes_become_cards_that_come_back_until_learned() {
     let card = &lib.due_cards(CardKind::Mistake, 100, 10).unwrap()[0];
     assert_eq!((card.answer_uci.as_str(), card.played_san.as_deref(), card.side.as_str()), ("e2e4", Some("g4"), "white"));
     assert!(card.fen.starts_with("rnbqkbnr/pppp1ppp/8/4p3/8/5P2/PPPPP1PP/RNBQKBNR w"));
-    lib.answer_card(card.id, true, 100).unwrap();
+    lib.answer_card(card.id, true, 100, 0).unwrap();
     assert!(lib.due_cards(CardKind::Mistake, 100, 10).unwrap().is_empty());
     assert_eq!(lib.due_cards(CardKind::Mistake, 101, 10).unwrap().len(), 1);
     let counts = lib.card_counts(CardKind::Mistake, 101).unwrap();
@@ -197,4 +197,66 @@ fn a_new_player_starts_near_their_real_strength() {
     let rated = |id: &str, mine, at| ImportedGame { white_rating: Some(mine), played_at: at, ..game(id, "Me", "X", "1-0", "1. e4 e5") };
     lib.add(&[rated("a", 1700, 10), rated("b", 1850, 20)], Some("me")).unwrap();
     assert_eq!((lib.player_rating().unwrap(), lib.puzzle_rating().unwrap().rating), (Some(1850), 1850.0), "the latest game counts");
+}
+
+#[test]
+fn a_rush_climbs_in_difficulty_without_repeats() {
+    let run = puzzles().run(700, 40, 30, &["p700".into()]).unwrap();
+    assert_eq!(run.len(), 30);
+    let ratings: Vec<u32> = run.iter().map(|p| p.rating).collect();
+    assert!(ratings[0] < 800 && ratings[29] > 1700, "{ratings:?}");
+    let mut codes: Vec<&str> = run.iter().map(|p| p.code.as_str()).collect();
+    codes.sort_unstable();
+    codes.dedup();
+    assert!(codes.len() == 30 && !codes.contains(&"p700"));
+}
+
+#[test]
+fn missed_puzzles_wait_until_they_are_solved_and_do_not_touch_the_rating() {
+    let mut lib = Library::in_memory().unwrap();
+    let source = puzzles();
+    let [a, b] = ["p1500", "p1510"].map(|c| source.by_code(&[c.into()]).unwrap().remove(0));
+    lib.record_puzzle(&a, false, 100).unwrap();
+    lib.record_puzzle(&b, false, 200).unwrap();
+    assert_eq!(lib.missed_puzzles(10).unwrap(), ["p1500", "p1510"], "the longest wait comes first");
+    let before = lib.puzzle_rating().unwrap();
+    lib.log_puzzle(&a, true, "missed", 300).unwrap();
+    assert_eq!(lib.missed_puzzles(10).unwrap(), ["p1510"]);
+    assert_eq!(lib.puzzle_rating().unwrap(), before);
+    assert_eq!(lib.progress(0).unwrap().waiting, 1);
+}
+
+#[test]
+fn every_kind_of_practice_counts_towards_the_day() {
+    let mut lib = Library::in_memory().unwrap();
+    let day = |d: i64| d * 86_400 + 60;
+    lib.record_run("rush3", 12, day(10)).unwrap();
+    lib.record_run("rush3", 9, day(11)).unwrap();
+    lib.add_line("white", &["e2e4".into()], "King's Pawn", 0).unwrap();
+    let card = lib.cards(CardKind::Opening).unwrap()[0].id;
+    lib.answer_card(card, true, 12, day(12)).unwrap();
+    let p = lib.progress(12).unwrap();
+    assert_eq!((p.streak, p.activity), (3, vec![(10, 1), (11, 1), (12, 1)]));
+    let bests = lib.bests(12).unwrap();
+    let rush = bests.iter().find(|b| b.mode == "rush3").unwrap();
+    assert_eq!((rush.best, rush.times, rush.today), (12, 2, 0));
+    assert_eq!(bests.iter().find(|b| b.mode == "opening").unwrap().today, 1);
+}
+
+#[test]
+fn gaps_are_replies_you_have_met_but_not_prepared_for() {
+    let mut lib = Library::in_memory().unwrap();
+    let games: Vec<_> = [("a", "1. e4 c5 2. Nf3"), ("b", "1. e4 c5 2. Nc3"), ("c", "1. e4 e5 2. Nf3"), ("d", "1. e4 e5 2. Nf3"), ("e", "1. d4 d5")]
+        .map(|(id, moves)| game(id, "Me", "Rival", "1-0", moves))
+        .into();
+    lib.add(&games, Some("me")).unwrap();
+    assert!(lib.gaps("white", 2).unwrap().is_empty(), "nothing prepared means nothing to fill");
+    lib.add_line("white", &["e2e4", "e7e5", "g1f3"].map(String::from), "Open Game", 0).unwrap();
+    let gaps = lib.gaps("white", 2).unwrap();
+    assert_eq!(gaps.len(), 1);
+    assert_eq!((gaps[0].san.as_str(), gaps[0].games, gaps[0].line.join(" ")), ("c5", 2, "e2e4 c7c5".into()));
+    // As Black, the first question is what White opens with.
+    lib.add(&[game("f", "Rival", "Me", "0-1", "1. d4 d5"), game("g", "Rival", "Me", "0-1", "1. e4 e5")], Some("me")).unwrap();
+    lib.add_line("black", &["e2e4", "e7e5"].map(String::from), "Open Game", 0).unwrap();
+    assert_eq!(lib.gaps("black", 1).unwrap().iter().map(|g| g.san.as_str()).collect::<Vec<_>>(), ["d4"]);
 }

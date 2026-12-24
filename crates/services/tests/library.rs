@@ -130,3 +130,54 @@ fn a_backup_holds_everything_and_can_replace_a_library() {
     drop(lib);
     std::fs::remove_dir_all(&folder).unwrap();
 }
+
+#[test]
+fn a_library_from_the_first_version_is_upgraded_with_everything_kept() {
+    let folder = std::env::temp_dir().join(format!("tabiya-upgrade-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("library.db");
+    let mut lib = Library::open(&path).unwrap();
+    lib.add(&chesscom(), Some("PlayerA")).unwrap();
+    drop(lib);
+    let old = rusqlite::Connection::open(&path).unwrap();
+    old.execute_batch(
+        "DROP TABLE runs; DROP INDEX attempts_by_code; ALTER TABLE attempts DROP COLUMN mode; PRAGMA user_version = 1;
+         INSERT INTO attempts (code, rating, themes, solved, rating_after, at) VALUES ('x', 900, 'fork', 0, 880, 86400);",
+    )
+    .unwrap();
+    drop(old);
+    let lib = Library::open(&path).unwrap();
+    assert_eq!(lib.list(&all()).unwrap().1, 3);
+    let progress = lib.progress(1).unwrap();
+    assert_eq!((progress.attempted, progress.waiting, progress.streak), (1, 1, 1));
+    drop(lib);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_game_is_found_by_its_chesscom_number() {
+    let mut lib = Library::in_memory().unwrap();
+    let games = chesscom();
+    lib.add(&games, None).unwrap();
+    let url = games[1].url.clone().unwrap();
+    let number = url.rsplit('/').next().unwrap();
+    let id = lib.by_number(number).unwrap().unwrap();
+    assert_eq!(lib.get(id).unwrap().unwrap().game.url, Some(url));
+    assert_eq!(lib.by_number("1").unwrap(), None);
+}
+
+#[test]
+fn links_to_games_are_recognised() {
+    use chess_services::online::{Link, game_link};
+    let lichess = |id: &str| Some(Link::Lichess(id.into()));
+    let chesscom = |id: &str| Some(Link::ChessCom(id.into()));
+    assert_eq!(game_link("https://lichess.org/abcd1234"), lichess("abcd1234"));
+    assert_eq!(game_link(" lichess.org/abcd1234/black#23 "), lichess("abcd1234"));
+    assert_eq!(game_link("https://lichess.org/abcd1234wxyz"), lichess("abcd1234"), "a player's own link has four more letters");
+    assert_eq!(game_link("https://www.chess.com/game/live/123456789?tab=review"), chesscom("123456789"));
+    assert_eq!(game_link("https://www.chess.com/analysis/game/live/123456789/analysis"), chesscom("123456789"));
+    assert_eq!(game_link("https://www.chess.com/game/123456789"), chesscom("123456789"));
+    for other in ["https://lichess.org/training", "https://lichess.org/@/someone", "https://example.com/abcd1234", "1. e4 e5"] {
+        assert_eq!(game_link(other), None, "{other}");
+    }
+}

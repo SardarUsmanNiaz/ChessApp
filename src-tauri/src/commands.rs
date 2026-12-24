@@ -6,9 +6,9 @@ use chess_services::bots::{Human, LOOK, LOOK_LINES, Maia};
 use chess_services::engine::{Engine, Limit, Setup, Snapshot};
 use chess_services::library::{Filter, GameRow, Library, games_from_pgn};
 use chess_services::review_job::{Effort, analyse_game};
-use chess_services::online::{Endgame, Masters};
-use chess_services::sync::{Client, ImportedGame};
-use chess_services::training::{Card, CardCounts, CardKind, Explored, Insights, Progress as Practice, Puzzle};
+use chess_services::online::{Endgame, Link, Masters, game_link};
+use chess_services::sync::{Client, ImportedGame, Source};
+use chess_services::training::{Best, Card, CardCounts, CardKind, Explored, Gap, Insights, Progress as Practice, Puzzle};
 use serde::{Deserialize, Serialize};
 use std::sync::MutexGuard;
 use std::time::{Duration, Instant};
@@ -334,6 +334,113 @@ pub fn answer_puzzle(app: State<App>, puzzle: Puzzle, solved: bool, now: i64) ->
     library(&app).record_puzzle(&puzzle, solved, now)
 }
 
+/// Records a try that does not change the rating: in a rush, or at a puzzle missed before.
+#[tauri::command]
+pub fn log_puzzle(app: State<App>, puzzle: Puzzle, solved: bool, mode: String, now: i64) -> Answer<()> {
+    library(&app).log_puzzle(&puzzle, solved, &mode, now)
+}
+
+/// Puzzles for a rush: easy to begin with, then harder and harder.
+#[tauri::command]
+pub fn puzzle_run(app: State<App>, count: u32) -> Answer<Vec<Puzzle>> {
+    let (rating, seen) = {
+        let library = library(&app);
+        (library.puzzle_rating()?.rating, library.recent_puzzles(3000)?)
+    };
+    let from = (rating - 450.0).clamp(500.0, 1500.0) as u32;
+    app.puzzles.lock().unwrap_or_else(|e| e.into_inner()).run(from, 28, count.min(80), &seen)
+}
+
+#[tauri::command]
+pub fn missed_puzzles(app: State<App>, count: u32) -> Answer<Vec<Puzzle>> {
+    let codes = library(&app).missed_puzzles(count)?;
+    app.puzzles.lock().unwrap_or_else(|e| e.into_inner()).by_code(&codes)
+}
+
+/// Puzzles on one theme from easy to hard, for the end of a lesson.
+#[tauri::command]
+pub fn lesson_puzzles(app: State<App>, theme: String, from: u32, count: u32) -> Answer<Vec<Puzzle>> {
+    let puzzles = app.puzzles.lock().unwrap_or_else(|e| e.into_inner());
+    let mut found: Vec<Puzzle> = Vec::new();
+    for i in 0..count.min(20) {
+        let used: Vec<String> = found.iter().map(|p| p.code.clone()).collect();
+        found.extend(puzzles.next(from + i * 40, Some(&theme), &used)?);
+    }
+    Ok(found)
+}
+
+#[tauri::command]
+pub fn record_run(app: State<App>, mode: String, score: i64, now: i64) -> Answer<()> {
+    library(&app).record_run(&mode, score, now)
+}
+
+#[tauri::command]
+pub fn bests(app: State<App>, now: i64) -> Answer<Vec<Best>> {
+    library(&app).bests(day(now))
+}
+
+/// Replies the player keeps meeting without a prepared answer.
+#[tauri::command]
+pub fn gaps(app: State<App>, side: String) -> Answer<Vec<Gap>> {
+    library(&app).gaps(&side, 2)
+}
+
+/// Keeps a review made before its game was in the library.
+#[tauri::command]
+pub fn save_review(app: State<App>, id: i64, review: Review, now: i64) -> Answer<()> {
+    let data = serde_json::to_string(&review).map_err(|e| e.to_string())?;
+    let mut library = library(&app);
+    library.save_review(id, &data, review.white.accuracy, review.black.accuracy)?;
+    library.learn_from(id, &review, day(now)).map(drop)
+}
+
+/// What a link to a game leads to: a game already in the library, or its moves.
+#[derive(Serialize)]
+#[serde(tag = "kind", content = "value", rename_all = "camelCase")]
+pub enum Linked {
+    Saved(i64),
+    Pgn(String),
+}
+
+#[tauri::command]
+pub async fn open_link(app: State<'_, App>, link: String) -> Answer<Option<Linked>> {
+    match game_link(&link) {
+        None => Ok(None),
+        Some(Link::Lichess(id)) => {
+            let saved = library(&app).id_of(Source::Lichess, &id)?;
+            Ok(Some(match saved {
+                Some(id) => Linked::Saved(id),
+                None => Linked::Pgn(app.online.lichess_game(&id).await?),
+            }))
+        }
+        Some(Link::ChessCom(number)) => match library(&app).by_number(&number)? {
+            Some(id) => Ok(Some(Linked::Saved(id))),
+            None => Err("Chess.com only shares games through its Share button. Copy the PGN there and paste it here, or sync your account.".into()),
+        },
+    }
+}
+
+/// Text the player has copied, for the Paste button. Read only when they press it.
+#[tauri::command]
+pub fn copied_text() -> Answer<String> {
+    let mut clipboard = arboard::Clipboard::new().map_err(|e| e.to_string())?;
+    clipboard.get_text().map_err(|_| "Nothing is copied yet. Copy a game or position first.".into())
+}
+
+/// Colours the title bar like the app's frame. Windows 10 keeps its own colours.
+#[tauri::command]
+pub fn colour_frame(window: tauri::WebviewWindow, frame: u32, ink: u32) -> Answer<()> {
+    use windows_sys::Win32::Graphics::Dwm::{DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DwmSetWindowAttribute};
+    let handle = window.hwnd().map_err(|e| e.to_string())?.0;
+    for (attribute, rgb) in [(DWMWA_CAPTION_COLOR, frame), (DWMWA_TEXT_COLOR, ink)] {
+        // Windows wants blue first.
+        let colour = ((rgb & 0xff) << 16) | (rgb & 0xff00) | ((rgb >> 16) & 0xff);
+        // SAFETY: the handle belongs to a live window, and the value is a u32 of the size given.
+        unsafe { DwmSetWindowAttribute(handle.cast(), attribute as u32, (&raw const colour).cast(), size_of::<u32>() as u32) };
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub fn player_rating(app: State<App>) -> Answer<Option<u32>> {
     library(&app).player_rating()
@@ -357,7 +464,7 @@ pub fn card_counts(app: State<App>, kind: CardKind, now: i64) -> Answer<CardCoun
 
 #[tauri::command]
 pub fn answer_card(app: State<App>, id: i64, correct: bool, now: i64) -> Answer<()> {
-    library(&app).answer_card(id, correct, day(now))
+    library(&app).answer_card(id, correct, day(now), now)
 }
 
 #[tauri::command]

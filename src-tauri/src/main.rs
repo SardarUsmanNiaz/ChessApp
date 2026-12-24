@@ -95,6 +95,17 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::analyse,
+            commands::log_puzzle,
+            commands::puzzle_run,
+            commands::missed_puzzles,
+            commands::lesson_puzzles,
+            commands::record_run,
+            commands::bests,
+            commands::gaps,
+            commands::save_review,
+            commands::open_link,
+            commands::copied_text,
+            commands::colour_frame,
             commands::stop_analysis,
             commands::review_game,
             commands::cancel_review,
