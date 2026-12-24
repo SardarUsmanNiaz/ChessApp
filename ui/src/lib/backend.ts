@@ -2,6 +2,7 @@ import { Channel, invoke } from '@tauri-apps/api/core'
 import type {
   Best, Card, CardCounts, CardKind, Coach, Endgame, Explored, Filter, Gap, GameRow, ImportedGame, Insights, Limit, Masters, Practice, Puzzle, Review, Setup, Side, Snapshot, Theory,
 } from './types'
+import type { Offer, Updated } from './update'
 
 function listen<T>(handler?: (value: T) => void) {
   const channel = new Channel<T>()
@@ -70,6 +71,13 @@ export const backend = {
   restore: (path: string) => invoke<void>('restore', { path }),
   displayFailed: () => invoke<boolean>('display_failed'),
   openedFile: () => invoke<string | null>('opened_file'),
+  checkUpdate: () => invoke<Offer | null>('check_update'),
+  /** Resolves to false when it was cancelled. */
+  downloadUpdate: (onProgress: (p: { got: number; total: number | null }) => void) => invoke<boolean>('download_update', { progress: listen(onProgress) }),
+  cancelUpdate: () => invoke<void>('cancel_update'),
+  /** Closes the app. Comes back only if that did not work. */
+  installUpdate: () => invoke<void>('install_update'),
+  updated: () => invoke<Updated | null>('updated'),
   showNotices: () => invoke<void>('show_notices'),
   setting: (key: string) => invoke<string | null>('get_setting', { key }),
   setSetting: (key: string, value: string) => invoke<void>('set_setting', { key, value }),

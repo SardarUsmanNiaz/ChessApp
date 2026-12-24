@@ -18,11 +18,13 @@ export interface Settings {
   chesscom: string
   lichess: string
   rating: number
+  /** Look for a newer version of the app when it starts. */
+  updates: boolean
 }
 
 const DEFAULTS: Settings = {
   theme: 'system', board: 'baize', pieces: 'staunton', coordinates: true, volume: 0.7,
-  reviewNodes: 700_000, engineLines: 3, chesscom: '', lichess: '', rating: 1200,
+  reviewNodes: 700_000, engineLines: 3, chesscom: '', lichess: '', rating: 1200, updates: true,
 }
 
 export type Screen = 'home' | 'play' | 'game' | 'puzzles' | 'learn' | 'openings' | 'library' | 'insights' | 'settings'
@@ -320,6 +322,9 @@ function patch(id: number, part: Partial<Front>) {
   useStore.setState((s) => ({ boards: s.boards.map((b) => (b.id === id ? { ...b, ...part } : b)), ...(s.board === id ? part : {}) }))
 }
 
+/** Writes down at once what would otherwise be written in a moment, for when the app is about to close. */
+export let keepNow: () => Promise<unknown> = async () => {}
+
 /** Writes the open boards down a moment after they change, so they are there next time. */
 function keepBoards() {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -334,10 +339,12 @@ function keepBoards() {
     known = s
     if (same) return
     clearTimeout(timer)
-    timer = setTimeout(() => {
-      for (const [id, tree] of studies) void backend.saveStudy(id, writePgn(tree)).catch((e) => useStore.getState().tell(message(e), true))
-      studies.clear()
-      void backend.setSetting('boards', packBoards(allBoards(useStore.getState()), useStore.getState().board)).catch(() => {})
-    }, 700)
+    timer = setTimeout(() => void keepNow(), 700)
   })
+  keepNow = () => {
+    clearTimeout(timer)
+    const saving = [...studies].map(([id, tree]) => backend.saveStudy(id, writePgn(tree)).catch((e) => useStore.getState().tell(message(e), true)))
+    studies.clear()
+    return Promise.all([...saving, backend.setSetting('boards', packBoards(allBoards(useStore.getState()), useStore.getState().board)).catch(() => {})])
+  }
 }

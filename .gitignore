@@ -14,3 +14,6 @@ Thumbs.db
 src-tauri/gen/
 resources/THIRD-PARTY-NOTICES.txt
 resources/runtime/
+
+# Signing keys must never be committed
+*.key

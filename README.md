@@ -18,7 +18,7 @@ A free chess app for Windows that helps you understand your own games. It is nam
 - **Insights.** What your mistakes are about and what they cost you, how you use your time, and where you lose points by phase and opening.
 - **A plan for today.** Your own mistakes, puzzles on what costs you most, and the lesson that goes with it.
 
-Everything runs and stays on your computer. The app goes online only to sync the accounts you enter, and to ask Lichess about a position when you use the masters explorer or tablebase.
+Everything runs and stays on your computer. The app goes online only to sync the accounts you enter, to ask Lichess about a position when you use the masters explorer or tablebase, and to ask GitHub whether there is a newer version. You can turn that last one off.
 
 ## Building it
 
@@ -46,6 +46,8 @@ Then, from `src-tauri`:
 ../ui/node_modules/.bin/tauri dev      # run it
 node ../scripts/release.mjs            # make the installer, in target/release/bundle/nsis
 ```
+
+How a version gets published is in [docs/RELEASING.md](docs/RELEASING.md).
 
 Set `SESSA_DATA` to a folder to keep the library there instead of in your user profile. Do this when testing, so your own games stay out of it.
 

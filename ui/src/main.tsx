@@ -5,6 +5,7 @@ import { App } from './App'
 import { message } from './lib/backend'
 import { loadRules } from './lib/rules'
 import { useStore } from './lib/store'
+import { useUpdate } from './lib/updater'
 import './styles/base.css'
 
 const root = document.getElementById('root')!
@@ -14,6 +15,7 @@ try {
   const { sync } = useStore.getState()
   void sync('chesscom', true)
   void sync('lichess', true)
+  void useUpdate.getState().begin()
   createRoot(root).render(<StrictMode><App /></StrictMode>)
 } catch (e) {
   // The window stays hidden until the app is ready, so a problem has to bring it up itself.

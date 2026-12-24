@@ -206,3 +206,10 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 18px; heigh
 .about svg { width: 74px; }
 .about h2 { font-size: 32px; font-weight: 680; font-variation-settings: 'FLAR' 100, 'VOLM' 100; letter-spacing: -0.006em; }
 .about h2 { margin-bottom: 6px; } .about p { color: var(--ivory-2); max-width: 60ch; } .about .version { margin-top: 10px; font-size: 13px; }
+
+/* A newer version of the app: a quiet line, never in the way. */
+.update { display: grid; gap: 12px; padding: 14px 14px 14px 20px; border-radius: var(--r-m); background: var(--card); box-shadow: var(--edge); }
+.update strong { font-weight: 640; } .update .row p { color: var(--ink-2); }
+.welcome > .update { grid-column: 1 / -1; }
+.release-notes { display: grid; gap: 8px; max-width: 70ch; padding-bottom: 4px; color: var(--ink-2); }
+.release-notes ul { display: grid; gap: 5px; margin: 0; padding-left: 18px; list-style: disc; } .release-notes li::marker { color: var(--ink-3); }

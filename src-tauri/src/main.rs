@@ -2,6 +2,7 @@
 //! The desktop shell: connects the interface to the engine, bots, sync and library.
 mod commands;
 mod rescue;
+mod update;
 
 use chess_services::bots::Maia;
 use chess_services::engine::Engine;
@@ -23,7 +24,14 @@ pub struct App {
     maia: Arc<Mutex<Option<Maia>>>,
     stop_review: Mutex<watch::Sender<bool>>,
     puzzles: Mutex<Puzzles>,
+    /// A newer version of the app, once one has been found.
+    update: tokio::sync::Mutex<Option<update::Found>>,
+    stop_update: Mutex<watch::Sender<bool>>,
+    /// How an update went that the app was closed for, until the interface has asked.
+    updated: Mutex<Option<update::Outcome>>,
     online: Online,
+    /// The folder with the player's library.
+    data: PathBuf,
     engine_path: PathBuf,
     maia_path: PathBuf,
     notices_path: PathBuf,
@@ -43,9 +51,13 @@ fn prepare(app: &tauri::App, elsewhere: Option<PathBuf>) -> Result<App, Box<dyn 
     };
     std::fs::create_dir_all(&data)?;
     let resources = app.path().resource_dir()?;
+    // The app was called Tabiya at first, and kept its library in the folder next to this one.
+    let library = Library::open_or_move_in(&data.join("library.db"), &data.with_file_name("app.tabiya.desktop").join("library.db"))?;
+    let updated = update::finish(&library, &app.package_info().version.to_string());
+    // The installer passes on the file the app had been opened with, which is on its board already.
+    let opened = if updated.is_some() { None } else { pgn_in(std::env::args()) };
     Ok(App {
-        // The app was called Tabiya at first, and kept its library in the folder next to this one.
-        library: Mutex::new(Library::open_or_move_in(&data.join("library.db"), &data.with_file_name("app.tabiya.desktop").join("library.db"))?),
+        library: Mutex::new(library),
         analysis: tokio::sync::Mutex::new(None),
         stop_analysis: Mutex::new(watch::channel(false).0),
         opponent: tokio::sync::Mutex::new(None),
@@ -56,7 +68,11 @@ fn prepare(app: &tauri::App, elsewhere: Option<PathBuf>) -> Result<App, Box<dyn 
         engine_path: resources.join("engine").join("stockfish.exe"),
         maia_path: resources.join("models").join("maia2-rapid.onnx"),
         notices_path: resources.join("THIRD-PARTY-NOTICES.txt"),
-        opened: Mutex::new(pgn_in(std::env::args())),
+        opened: Mutex::new(opened),
+        update: tokio::sync::Mutex::new(None),
+        stop_update: Mutex::new(watch::channel(false).0),
+        updated: Mutex::new(updated),
+        data,
     })
 }
 
@@ -80,6 +96,7 @@ fn main() {
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             match prepare(app, elsewhere) {
                 Ok(state) => app.manage(state),
@@ -147,6 +164,11 @@ fn main() {
             commands::display_failed,
             commands::opened_file,
             commands::show_notices,
+            update::check_update,
+            update::download_update,
+            update::cancel_update,
+            update::install_update,
+            update::updated,
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {

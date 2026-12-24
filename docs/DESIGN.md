@@ -35,6 +35,7 @@ Across all of it: command palette, full keyboard control, dark and light themes,
 | Storage | SQLite | One local file, easy to back up | |
 | The old name | On first start the library of Tabiya, as the app was called, is copied over; the old file is only read | Nobody loses a game over a name | Keeping the old folder name for ever |
 | If the display stops | The app starts again with its boards, three times at most, then says why | WebView2 runs in its own processes, and overlays such as RivaTuner can bring them down. Seen in testing | An empty window |
+| New versions | Signed releases on GitHub. The app looks at each start, and downloads and installs only when asked | The whole installer is 160 MB, and nobody should lose a game or a connection to it. The library is copied first, and open boards come back | Silent updates; a server of our own |
 | Puzzles, openings | Lichess databases | CC0 | |
 
 **Licensing:** our own code links no GPL code, so its licence stays the owner's choice. Stockfish is GPL-3.0; we ship it unmodified as a separate program with its licence and a source link.

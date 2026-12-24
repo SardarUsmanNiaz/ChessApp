@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { backend } from './lib/backend'
 import { NOT_CHESS, openFile, openText } from './lib/files'
 import { useStore, type Screen } from './lib/store'
+import { useUpdate } from './lib/updater'
 import { Logo } from './parts/Logo'
 import { Game } from './screens/Game'
 import { Palette } from './parts/Palette'
@@ -33,6 +34,7 @@ const SCREENS = { home: Home, play: Play, game: Game, library: Library, puzzles:
 export function App() {
   const { screen, go, notice, settings, aside } = useStore()
   const [searching, setSearching] = useState(false)
+  const newer = useUpdate((s) => s.update)
   useEffect(() => {
     const typing = (e: Event) => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
     const press = (e: KeyboardEvent) => {
@@ -92,7 +94,7 @@ export function App() {
           <button key={place} aria-current={screen === place || undefined} onClick={() => again(place)} title={place === 'play' && aside ? 'Your game is waiting' : undefined}><Icon size={21} strokeWidth={1.8} /><span>{label}</span>{place === 'play' && aside && screen !== 'play' && <i className="waiting" />}</button>
         ))}
         <button className="end" onClick={() => setSearching(true)} title="Ctrl+K"><Search size={21} strokeWidth={1.8} /><span>Search</span></button>
-        <button aria-current={screen === 'settings' || undefined} onClick={() => go('settings')}><Cog size={21} strokeWidth={1.8} /><span>Settings</span></button>
+        <button aria-current={screen === 'settings' || undefined} onClick={() => go('settings')} title={newer ? `Version ${newer.version} is here` : undefined}><Cog size={21} strokeWidth={1.8} /><span>Settings</span>{newer && screen !== 'settings' && <i className="waiting" />}</button>
       </nav>
       <main className="screen" key={screen}><Current /></main>
       {searching && <Palette onClose={() => setSearching(false)} />}

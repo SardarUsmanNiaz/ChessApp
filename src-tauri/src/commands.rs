@@ -32,7 +32,7 @@ fn library<'a>(app: &'a State<App>) -> MutexGuard<'a, Library> {
 }
 
 /// Replaces the current stop signal, ending whatever was listening to the old one.
-fn fresh_stop(slot: &std::sync::Mutex<watch::Sender<bool>>) -> watch::Receiver<bool> {
+pub fn fresh_stop(slot: &std::sync::Mutex<watch::Sender<bool>>) -> watch::Receiver<bool> {
     let (sender, receiver) = watch::channel(false);
     let mut current = slot.lock().unwrap_or_else(|e| e.into_inner());
     current.send_replace(true);
@@ -537,7 +537,7 @@ pub fn restore(app: State<App>, path: std::path::PathBuf) -> Answer<()> {
 /// Whether the app had to start again because Windows stopped showing it.
 #[tauri::command]
 pub fn display_failed() -> bool {
-    crate::rescue::after_failure(std::env::args())
+    crate::rescue::after_failure(std::env::args(), crate::rescue::now())
 }
 
 /// The game file the app was opened with, once.

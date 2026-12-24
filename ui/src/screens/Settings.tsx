@@ -5,10 +5,13 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { backend, message } from '../lib/backend'
 import { sounds } from '../lib/sound'
 import { useStore, type Settings as Values } from '../lib/store'
+import { useUpdate } from '../lib/updater'
 import { Logo } from '../parts/Logo'
+import { UpdateOffer } from '../parts/Update'
 
 export function Settings() {
   const { settings, change, tell, load } = useStore()
+  const { update, looking, look } = useUpdate()
   const [version, setVersion] = useState('')
   useEffect(() => { getVersion().then(setVersion, () => {}) }, [])
   const backUp = async () => {
@@ -35,6 +38,7 @@ export function Settings() {
   return (
     <div className="page" style={{ maxWidth: 820 }}>
       <header><h1>Settings</h1></header>
+      {update && <UpdateOffer />}
       <div className="options">
         <span>Theme</span>{choose('theme', [['system', 'Match Windows'], ['dark', 'Dark'], ['light', 'Light']])}
         <span>Board</span>
@@ -49,6 +53,8 @@ export function Settings() {
         <span>Engine lines</span>{choose('engineLines', [[1, '1'], [2, '2'], [3, '3'], [5, '5']])}
         <span>Your rating <small>Helps bots judge you as an opponent</small></span>
         <input className="field" style={{ width: 110 }} type="number" min={400} max={3000} step={50} value={settings.rating} aria-label="Your rating" onChange={(e) => change({ rating: Math.max(100, +e.target.value || 1200) })} />
+        <span>New versions <small>The app asks GitHub which version is newest</small></span>
+        <div className="row wrap">{choose('updates', [[true, 'Look at each start'], [false, 'Only when I ask']])}{!update && <button className="btn" disabled={looking} onClick={() => void look()}>{looking ? 'Looking…' : 'Look now'}</button>}</div>
       </div>
       <section>
         <h2>Keyboard</h2>

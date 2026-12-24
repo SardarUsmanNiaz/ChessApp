@@ -14,18 +14,26 @@ const FLAG: &str = "--display-failed=";
 const IN_A_ROW: Duration = Duration::from_secs(60);
 const MOST: u32 = 3;
 
-/// Whether this start follows a failure of the display.
-pub fn after_failure(arguments: impl IntoIterator<Item = String>) -> bool {
-    arguments.into_iter().any(|a| a.starts_with(FLAG))
+/// How often the display had failed before this start, and when it last did.
+fn failures(arguments: impl IntoIterator<Item = String>) -> Option<(u32, u64)> {
+    arguments.into_iter().find_map(|a| {
+        let (times, at) = a.strip_prefix(FLAG)?.split_once('@')?;
+        Some((times.parse().ok()?, at.parse().ok()?))
+    })
+}
+
+/// Whether the display has only just failed.
+pub fn after_failure(arguments: impl IntoIterator<Item = String>, now: u64) -> bool {
+    failures(arguments).is_some_and(|(_, at)| now.saturating_sub(at) < IN_A_ROW.as_secs())
+}
+
+pub fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |t| t.as_secs())
 }
 
 /// The arguments to start again with, or none when that has not helped.
 fn next_start(arguments: &[String], now: u64) -> Option<Vec<String>> {
-    let earlier = arguments.iter().find_map(|a| {
-        let (times, at) = a.strip_prefix(FLAG)?.split_once('@')?;
-        Some((times.parse::<u32>().ok()?, at.parse::<u64>().ok()?))
-    });
-    let times = earlier.filter(|(_, at)| now.saturating_sub(*at) < IN_A_ROW.as_secs()).map_or(0, |(times, _)| times) + 1;
+    let times = failures(arguments.iter().cloned()).filter(|(_, at)| now.saturating_sub(*at) < IN_A_ROW.as_secs()).map_or(0, |(times, _)| times) + 1;
     // A file the app was opened with is on its board by now.
     (times <= MOST).then(|| vec![format!("{FLAG}{times}@{now}")])
 }
@@ -61,9 +69,8 @@ pub fn watch(app: &AppHandle) {
 }
 
 fn start_again(app: &AppHandle) {
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |t| t.as_secs());
     let arguments: Vec<String> = std::env::args().collect();
-    let started = next_start(&arguments, now).and_then(|next| {
+    let started = next_start(&arguments, now()).and_then(|next| {
         // Otherwise the new start would only bring this window forward.
         tauri_plugin_single_instance::destroy(app);
         std::process::Command::new(std::env::current_exe().ok()?).args(next).spawn().ok()
@@ -93,14 +100,20 @@ mod tests {
     #[test]
     fn it_starts_again_but_not_for_ever() {
         let mut run = args(&["sessa-chess.exe", "game.pgn"]);
-        assert!(!after_failure(run.clone()));
+        assert!(!after_failure(run.clone(), 1000));
         for second in 0..3 {
             run = next_start(&run, 1000 + second * 5).expect("another start");
-            assert!(after_failure(run.clone()));
+            assert!(after_failure(run.clone(), 1001 + second * 5));
         }
         assert_eq!(next_start(&run, 1015), None);
         // The next failure comes much later, so it is a new one.
         assert_eq!(next_start(&run, 5000), Some(args(&["--display-failed=1@5000"])));
+    }
+
+    /// An update starts the app again with the arguments it had, however old they are.
+    #[test]
+    fn an_old_failure_is_not_reported_again() {
+        assert!(!after_failure(args(&["sessa-chess.exe", "--display-failed=1@1000"]), 9000));
     }
 
     #[test]

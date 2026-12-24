@@ -13,6 +13,7 @@ import { Intake } from '../parts/Intake'
 import { Grain } from '../parts/Logo'
 import { Ring } from '../parts/Ring'
 import { Teaser } from '../parts/Teaser'
+import { UpdateStrip } from '../parts/Update'
 
 // Morphy's finish in the Paris opera house, 1858, after the bishop takes on d7.
 const OPERA = { fen: '4kb1r/p2B1ppp/4qn2/4p1B1/4P3/1Q6/PPP2PPP/2KR4 b k - 0 15', moves: ['f6d7', 'b3b8', 'd7b8', 'd1d8'] }
@@ -33,6 +34,7 @@ export function Home() {
   if (games.length) return <Today games={games} />
   return (
     <div className="page welcome">
+      <UpdateStrip />
       <div className="pitch">
         <h1>Your own games are the best teacher</h1>
         <p className="lead-text">Bring in the games you have already played and find out what is really costing you points. Only your public username is needed.</p>
@@ -88,6 +90,7 @@ function Today({ games }: { games: Row[] }) {
         <div><h1>{greeting()}</h1><p>{Object.keys(syncing).length ? 'Looking for new games…' : step ? 'Here is what would help you most today.' : 'Everything on your list is done. Enjoy a game.'}</p></div>
         {practice.streak > 0 && <span className="streak"><Grain size={20} />{practice.streak} {practice.streak === 1 ? 'day' : 'days in a row'}</span>}
       </header>
+      <UpdateStrip />
       <div className="today">
         {next && end && (
           <section className="hero">
