@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::time::Duration;
 
-const USER_AGENT: &str = concat!("Tabiya/", env!("CARGO_PKG_VERSION"), " (desktop chess app)");
+const USER_AGENT: &str = concat!("SessaChess/", env!("CARGO_PKG_VERSION"), " (desktop chess app)");
 const BATCH: usize = 50;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,4 +1,4 @@
-/* Baize for the frame, ivory for the ink on it, boxwood for the thing that matters now. */
+/* Field green for the frame, ivory for the ink on it, grain gold for the thing that matters now. See brand/README.md. */
 :root, :root[data-theme='dark'] {
   --frame: #0b1513;
   --frame-ink: #f0eadb;
@@ -15,22 +15,27 @@
   --ink-3: #879b91;
   --btn: #263d37;
   --btn-edge: transparent;
-  --main: #e2b974;
-  --on-main: #24190a;
-  --mark: #e2b974;
+  --main: #f3c363;
+  --on-main: #241803;
+  --mark: #f3c363;
   --baize: #1f4038;
   --shade: rgb(4 10 9 / 62%);
   --edge: 0 0 0 1px rgb(255 255 255 / 3%);
   --lift: 0 18px 50px rgb(4 10 9 / 50%);
   --ivory-side: #ece4d0;
   --ebony-side: #0b1211;
+  --gold: #f3c363;
+  --grain-line: #a56d18;
+  --logo-gold: #f3c363;
+  --logo-dark: #f3c363;
+  --logo-light: #f7f1e2;
   --good: #7fc58a;
   --bad: #ef7a63;
   color-scheme: dark;
 }
 :root[data-theme='light'] {
   --frame: #17362f;
-  --frame-ink: #f5efdf;
+  --frame-ink: #f7f1e2;
   --frame-ink-2: #adc4bb;
   --frame-hover: #20443b;
   --frame-on: #2c574c;
@@ -53,14 +58,19 @@
   --lift: 0 18px 50px rgb(16 37 31 / 24%);
   --ivory-side: #ffffff;
   --ebony-side: #24443d;
+  --gold: #dd9f36;
+  --grain-line: #8a5a12;
+  --logo-gold: #dd9f36;
+  --logo-dark: #17362f;
+  --logo-light: #dd9f36;
   --good: #1d7339;
   --bad: #b5361f;
   color-scheme: light;
 }
 :root {
-  --boxwood: #e2b974;
-  --on-boxwood: #24190a;
-  --ivory: #f5efdf;
+  --grain: #f3c363;
+  --on-grain: #241803;
+  --ivory: #f7f1e2;
   --ivory-2: #bdd0c7;
   --c-brilliant: #1fb5a8;
   --c-great: #4f8fe0;

@@ -43,7 +43,8 @@ fn prepare(app: &tauri::App, elsewhere: Option<PathBuf>) -> Result<App, Box<dyn 
     std::fs::create_dir_all(&data)?;
     let resources = app.path().resource_dir()?;
     Ok(App {
-        library: Mutex::new(Library::open(&data.join("library.db"))?),
+        // The app was called Tabiya at first, and kept its library in the folder next to this one.
+        library: Mutex::new(Library::open_or_move_in(&data.join("library.db"), &data.with_file_name("app.tabiya.desktop").join("library.db"))?),
         analysis: tokio::sync::Mutex::new(None),
         stop_analysis: Mutex::new(watch::channel(false).0),
         opponent: tokio::sync::Mutex::new(None),
@@ -60,7 +61,7 @@ fn prepare(app: &tauri::App, elsewhere: Option<PathBuf>) -> Result<App, Box<dyn 
 
 fn main() {
     // Set to keep the library somewhere else: on a USB stick, or apart from it when testing.
-    let elsewhere = std::env::var_os("TABIYA_DATA").map(PathBuf::from);
+    let elsewhere = std::env::var_os("SESSA_DATA").map(PathBuf::from);
     let mut builder = tauri::Builder::default();
     if elsewhere.is_none() {
         // Opening the app again brings its window forward. Another library may have its own window.
@@ -85,8 +86,8 @@ fn main() {
                     // There is no window yet to show this in.
                     rfd::MessageDialog::new()
                         .set_level(rfd::MessageLevel::Error)
-                        .set_title("Tabiya could not start")
-                        .set_description(format!("{problem}\n\nInstalling Tabiya again keeps your library and usually puts this right."))
+                        .set_title("Sessa Chess could not start")
+                        .set_description(format!("{problem}\n\nInstalling Sessa Chess again keeps your library and usually puts this right."))
                         .show();
                     std::process::exit(1);
                 }
@@ -145,7 +146,7 @@ fn main() {
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {
-        eprintln!("Tabiya could not start: {e}");
+        eprintln!("Sessa Chess could not start: {e}");
         std::process::exit(1);
     }
 }
@@ -157,9 +158,9 @@ mod tests {
     #[test]
     fn a_game_file_is_found_among_the_arguments() {
         let run = |list: &[&str]| pgn_in(list.iter().map(|a| a.to_string()));
-        assert_eq!(run(&["tabiya.exe", "C:\\Games\\my games.PGN"]).as_deref(), Some("C:\\Games\\my games.PGN"));
-        assert_eq!(run(&["tabiya.exe"]), None);
-        assert_eq!(run(&["tabiya.exe", "--flag", "photo.png"]), None);
+        assert_eq!(run(&["sessa-chess.exe", "C:\\Games\\my games.PGN"]).as_deref(), Some("C:\\Games\\my games.PGN"));
+        assert_eq!(run(&["sessa-chess.exe"]), None);
+        assert_eq!(run(&["sessa-chess.exe", "--flag", "photo.png"]), None);
         assert_eq!(run(&["renamed.pgn"]), None); // the program itself is not a game
     }
 }

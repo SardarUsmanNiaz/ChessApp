@@ -17,7 +17,7 @@ try {
   createRoot(root).render(<StrictMode><App /></StrictMode>)
 } catch (e) {
   // The window stays hidden until the app is ready, so a problem has to bring it up itself.
-  root.innerHTML = '<div class="page"><h1>Tabiya could not start</h1><p>Close it and open it again. If that does not help, installing it again keeps your library.</p><p class="faint"></p></div>'
+  root.innerHTML = '<div class="page"><h1>Sessa Chess could not start</h1><p>Close it and open it again. If that does not help, installing it again keeps your library.</p><p class="faint"></p></div>'
   root.querySelector('.faint')!.textContent = message(e)
   void getCurrentWindow().show()
 }

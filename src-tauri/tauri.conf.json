@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Tabiya",
+  "productName": "Sessa Chess",
   "version": "0.1.0",
-  "identifier": "app.tabiya.desktop",
+  "identifier": "app.sessachess.desktop",
   "build": {
     "frontendDist": "../ui/dist",
     "devUrl": "http://localhost:5173",
@@ -19,7 +19,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Tabiya",
+        "title": "Sessa Chess",
         "width": 1360,
         "height": 860,
         "minWidth": 960,
@@ -54,9 +54,9 @@
       "../resources/runtime/vcruntime140.dll": "vcruntime140.dll",
       "../resources/runtime/vcruntime140_1.dll": "vcruntime140_1.dll"
     },
-    "publisher": "Tabiya",
+    "publisher": "Sessa Chess",
     "category": "BoardGame",
-    "shortDescription": "Understand your chess",
+    "shortDescription": "Every move adds up",
     "longDescription": "Review your games, train on your own mistakes and play opponents that feel human.",
     "fileAssociations": [
       {
@@ -71,7 +71,9 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser",
-        "installerIcon": "icons/icon.ico"
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "installer/header.bmp",
+        "sidebarImage": "installer/sidebar.bmp"
       }
     }
   }

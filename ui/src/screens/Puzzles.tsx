@@ -1,4 +1,4 @@
-import { Flame, RotateCcw, Zap } from 'lucide-react'
+import { RotateCcw, Zap } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { backend, message } from '../lib/backend'
 import { playMove } from '../lib/rules'
@@ -8,6 +8,7 @@ import { MATES, SKILL_GROUPS, skill } from '../lib/themes'
 import type { Best, Card, CardCounts, Practice, Puzzle } from '../lib/types'
 import { Diagram } from '../parts/Diagram'
 import { Dots } from '../parts/Dots'
+import { Grain } from '../parts/Logo'
 import { Mistakes, TaskTop } from '../parts/Mistakes'
 import { OnePuzzle, solverOf } from '../parts/OnePuzzle'
 import { SkillTile } from '../parts/Skill'
@@ -48,7 +49,7 @@ function Hub({ onStart }: { onStart: (s: Sessions['puzzles']) => void }) {
       <header>
         <div><h1>Puzzles</h1><p>{practice.attempted ? `${practice.solved} solved so far${practice.today ? `, ${practice.today} tried today` : ''}.` : 'They adjust to you as you go. The first few settle your level.'}</p></div>
         <div className="stand">
-          {practice.streak > 1 && <span className="streak"><Flame size={18} />{practice.streak} days in a row</span>}
+          {practice.streak > 1 && <span className="streak"><Grain size={18} />{practice.streak} days in a row</span>}
           <span className="figure"><strong>{settled ? '' : '~'}{Math.round(practice.rating.rating)}</strong><small>Your puzzle rating</small></span>
         </div>
       </header>

@@ -115,7 +115,7 @@ export function Match({ match, onLeave, onAgain }: { match: MatchSetup; onLeave:
     const names = { [side]: 'You', [other(side)]: bot.name } as Record<Side, string>
     const day = new Date(match.started)
     const headers: [string, string][] = [
-      ['Event', 'Game against a bot'], ['Site', 'Tabiya'], ['Date', `${day.getFullYear()}.${String(day.getMonth() + 1).padStart(2, '0')}.${String(day.getDate()).padStart(2, '0')}`],
+      ['Event', 'Game against a bot'], ['Site', 'Sessa Chess'], ['Date', `${day.getFullYear()}.${String(day.getMonth() + 1).padStart(2, '0')}.${String(day.getDate()).padStart(2, '0')}`],
       ['White', names.white], ['Black', names.black], ['Result', outcome.result], [side === 'white' ? 'BlackElo' : 'WhiteElo', String(bot.rating)], ...final.headers,
     ]
     backend.saveGame({

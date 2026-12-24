@@ -5,13 +5,14 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { backend, message } from '../lib/backend'
 import { sounds } from '../lib/sound'
 import { useStore, type Settings as Values } from '../lib/store'
+import { Logo } from '../parts/Logo'
 
 export function Settings() {
   const { settings, change, tell, load } = useStore()
   const [version, setVersion] = useState('')
   useEffect(() => { getVersion().then(setVersion, () => {}) }, [])
   const backUp = async () => {
-    const path = await save({ defaultPath: `Tabiya ${new Date().toISOString().slice(0, 10)}.backup`, filters: [{ name: 'Library backup', extensions: ['backup'] }] })
+    const path = await save({ defaultPath: `Sessa Chess ${new Date().toISOString().slice(0, 10)}.backup`, filters: [{ name: 'Library backup', extensions: ['backup'] }] })
     if (path) backend.backUp(path).then(() => tell('Backup saved.'), (e) => tell(message(e), true))
   }
   const restore = async () => {
@@ -68,12 +69,19 @@ export function Settings() {
         <p className="quiet" style={{ margin: '4px 0 12px' }}>Games, reviews and training live on this computer. A backup holds all of it in one file.</p>
         <div className="row"><button className="btn" onClick={() => void backUp()}>Save a backup</button><button className="btn" onClick={() => void restore()}>Restore a backup</button></div>
       </section>
+      <section className="about">
+        <Logo />
+        <div>
+          <h2>Sessa Chess</h2>
+          <p>In the legend, Sessa invented chess and asked for a small reward: one grain of wheat on the first square, two on the second, four on the third, and so on. No king could pay it. Every move adds up.</p>
+          {version && <p className="version">Version {version}</p>}
+        </div>
+      </section>
       <p className="faint" style={{ maxWidth: '68ch' }}>
         Analysis by Stockfish 19, free software under the GPL (<button style={{ textDecoration: 'underline' }} onClick={() => void openUrl('https://github.com/official-stockfish/Stockfish/tree/sf_19')}>source code</button>).
         Human-like play by Maia-2 from the University of Toronto. Openings from Lichess. Pieces by Maurizio Monge, Colin M.L. Burnett (CC BY-SA 3.0), Alexis Luengas and RhosGFX.
         {' '}<button style={{ textDecoration: 'underline' }} onClick={() => void backend.showNotices().catch((e) => tell(message(e), true))}>All licences</button>
       </p>
-      {version && <p className="faint">Tabiya {version}</p>}
     </div>
   )
 }

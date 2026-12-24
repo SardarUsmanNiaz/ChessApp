@@ -28,7 +28,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; padding: 0; }
 button:disabled { cursor: default; opacity: 0.5; }
 :focus-visible { outline: 2px solid var(--mark); outline-offset: 2px; }
-::selection { background: var(--boxwood); color: var(--on-boxwood); }
+::selection { background: var(--grain); color: var(--on-grain); }
 ::-webkit-scrollbar { width: 11px; height: 11px; }
 ::-webkit-scrollbar-thumb { background: color-mix(in oklab, var(--ink-3), transparent 55%); border-radius: 9px; border: 3px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-thumb:hover { background-color: var(--ink-3); }

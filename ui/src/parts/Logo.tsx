@@ -1,8 +1,22 @@
-/** Four squares of a board, and the pawn that has just stepped onto one. */
+/** The pawn of the brand: one grain, two halves, four squares, as on the first squares of Sessa's board. */
 export const Logo = ({ className }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 64 64" role="img" aria-label="Tabiya">
-    <rect width="64" height="64" rx="15" fill="#2c4f47" />
-    <path d="M32 0h17a15 15 0 0 1 15 15v17H32zM0 32h32v32H15A15 15 0 0 1 0 49z" fill="#e9e2cb" />
-    <path d="M32 9.5a9 9 0 0 1 5.6 16.05c2 .5 3.4 1.6 3.4 3.05 0 1.5-1.5 2.6-3.7 3.1.5 7 3 11.2 7.3 14.7 1.6 1.3 2.4 2.8 2.4 4.7v2.4c0 .9-.7 1.5-1.5 1.5h-27c-.8 0-1.5-.6-1.5-1.5v-2.4c0-1.900.8-3.400 2.400-4.700 4.300-3.500 6.800-7.700 7.300-14.700-2.200-.5-3.700-1.600-3.700-3.100 0-1.450 1.400-2.550 3.400-3.050A9 9 0 0 1 32 9.500z" fill="#e2b974" stroke="#1b1209" strokeWidth="2.6" strokeLinejoin="round" />
+  <svg className={className} viewBox="14 8 36 50" role="img" aria-label="Sessa Chess">
+    <path className="one" fill="var(--logo-gold)" d="M32 9.800C33.200 9.800 34 10.200 35 10.900C40 14.500 43 18.300 43 22.300C43 27.800 38.400 32 32 32C25.600 32 21 27.800 21 22.300C21 18.300 24 14.500 29 10.900C30 10.200 30.800 9.800 32 9.800Z" />
+    <g className="two">
+      <path fill="var(--logo-dark)" d="M24 34H32V46H18C22 42.800 24 39 24 34Z" />
+      <path fill="var(--logo-light)" d="M40 34H32V46H46C42 42.800 40 39 40 34Z" />
+    </g>
+    <g className="four">
+      <path fill="var(--logo-light)" d="M18 48H24V56H17C16.400 56 16 55.600 16 55V50C16 48.900 16.900 48 18 48ZM32 48H40V56H32Z" />
+      <path fill="var(--logo-dark)" d="M24 48H32V56H24ZM40 48H46C47.100 48 48 48.900 48 50V55C48 55.600 47.600 56 47 56H40Z" />
+    </g>
+  </svg>
+)
+
+/** A grain of wheat, for what adds up day by day. */
+export const Grain = ({ size = 18 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+    <path fill="currentColor" d="M12 1.500C13 1.500 13.700 2 14.300 2.600C17.800 6.200 20 10 20 14.200C20 19.300 16.700 22.500 12 22.500C7.300 22.500 4 19.300 4 14.200C4 10 6.200 6.200 9.700 2.600C10.300 2 11 1.500 12 1.500Z" />
+    <path fill="none" stroke="var(--grain-line)" strokeWidth="1.700" strokeLinecap="round" d="M12 7C12.700 11 12.700 14.500 12 18.500" />
   </svg>
 )

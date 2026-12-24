@@ -37,7 +37,7 @@
 .badge.c-inaccuracy, .badge.c-excellent, .badge.c-good { color: #1b1a0c; }
 .promotion { inset: 0; background: rgb(8 18 16 / 55%); z-index: 12; }
 .promotion button { position: absolute; background: var(--sq-light) center / 92% no-repeat; border-radius: 8px; box-shadow: var(--lift); }
-.promotion button:hover { background-color: var(--boxwood); }
+.promotion button:hover { background-color: var(--grain); }
 .board > .typed { position: absolute; top: auto; bottom: 12px; left: 50%; translate: -50%; padding: 6px 14px; border-radius: var(--r-m); background: var(--ink); color: var(--page); font-size: 18px; font-weight: 640; pointer-events: none; z-index: 6; }
 .board.asking { cursor: pointer; }
 .board.editing .piece { cursor: grab; will-change: auto; }
@@ -46,7 +46,7 @@
 .tray { display: flex; justify-content: center; gap: 4px; }
 .tray button { width: 48px; height: 48px; padding: 3px; border-radius: var(--r-m); background: color-mix(in oklab, var(--sq-dark), var(--sq-light) 22%); touch-action: none; cursor: grab; }
 .tray button:hover { background: var(--sq-dark); }
-.tray button[aria-pressed='true'] { background: var(--boxwood); }
+.tray button[aria-pressed='true'] { background: var(--grain); }
 .tray img { display: block; width: 100%; pointer-events: none; }
 
 /* A small picture of a position. */

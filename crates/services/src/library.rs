@@ -143,6 +143,21 @@ impl Library {
         Self::prepare(Connection::open(path).map_err(fail)?)
     }
 
+    /// Opens a library, first bringing over the one from before the app had its present name.
+    /// The old one is only read, never changed, and only while there is no new one yet.
+    pub fn open_or_move_in(path: &Path, old: &Path) -> Result<Self, String> {
+        if !path.exists() && old.exists() {
+            let failed = |e: rusqlite::Error| format!("Your games could not be brought over: {e}\n\nThey are still in {}. Move that file somewhere else to start with an empty library.", old.display());
+            let half = path.with_extension("moving");
+            let _ = std::fs::remove_file(&half);
+            let source = Connection::open_with_flags(old, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(failed)?;
+            source.query_row("SELECT COUNT(*) FROM games, settings", [], |_| Ok(())).map_err(failed)?;
+            source.backup("main", &half, None::<fn(rusqlite::backup::Progress)>).map_err(failed)?;
+            std::fs::rename(&half, path).map_err(|e| e.to_string())?;
+        }
+        Self::open(path)
+    }
+
     pub fn in_memory() -> Result<Self, String> {
         Self::prepare(Connection::open_in_memory().map_err(fail)?)
     }

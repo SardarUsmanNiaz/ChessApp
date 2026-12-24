@@ -1,4 +1,4 @@
-import { Check, Flame } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { backend, message } from '../lib/backend'
 import { LESSONS, nextLesson } from '../lib/lessons'
@@ -9,6 +9,7 @@ import { Accounts } from '../parts/Accounts'
 import { Diagram } from '../parts/Diagram'
 import { finalOf, GameRow, Outcome, outcomeOf, rivalOf, when } from '../parts/GameRow'
 import { Intake } from '../parts/Intake'
+import { Grain } from '../parts/Logo'
 import { Ring } from '../parts/Ring'
 import { Teaser } from '../parts/Teaser'
 
@@ -77,7 +78,7 @@ function Today({ games }: { games: Row[] }) {
     <div className="page home">
       <header>
         <div><h1>{greeting()}</h1><p>{Object.keys(syncing).length ? 'Looking for new games…' : step ? 'Here is what would help you most today.' : 'Everything on your list is done. Enjoy a game.'}</p></div>
-        {practice.streak > 0 && <span className="streak"><Flame size={20} />{practice.streak} {practice.streak === 1 ? 'day' : 'days in a row'}</span>}
+        {practice.streak > 0 && <span className="streak"><Grain size={20} />{practice.streak} {practice.streak === 1 ? 'day' : 'days in a row'}</span>}
       </header>
       <div className="today">
         {next && end && (
@@ -130,7 +131,7 @@ function Calendar({ practice }: { practice: Practice }) {
       <div className="calendar" role="img" aria-label={`Practised on ${total} days in the last ${WEEKS} weeks`}>
         {weeks.map((week) => <span key={week[0]!.day}>{week.map((d) => <i key={d.day} className={d.ahead ? 'ahead' : `l${d.count === 0 ? 0 : d.count < 5 ? 1 : d.count < 15 ? 2 : 3}`} title={d.ahead ? undefined : `${name(d.day)}: ${d.count ? `${d.count} exercises` : 'nothing'}`} />)}</span>)}
       </div>
-      <small className="quiet">{total ? `${total} ${total === 1 ? 'day' : 'days'} of practice in ${WEEKS} weeks` : 'Every day you practise fills a square.'}</small>
+      <small className="quiet">{total ? `${total} ${total === 1 ? 'day' : 'days'} of practice in ${WEEKS} weeks` : 'Every day you practise lays a grain on the board.'}</small>
     </>
   )
 }

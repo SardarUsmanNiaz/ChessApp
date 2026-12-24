@@ -5,7 +5,7 @@ import { join } from 'node:path'
 const root = join(import.meta.dirname, '..')
 const cargo = process.env.CARGO_HOME ?? join(homedir(), '.cargo')
 const rustup = process.env.RUSTUP_HOME ?? join(homedir(), '.rustup')
-const flags = [[cargo, 'cargo'], [rustup, 'rustup'], [root, 'tabiya']].map(([from, to]) => `--remap-path-prefix=${from}=${to}`)
+const flags = [[cargo, 'cargo'], [rustup, 'rustup'], [root, 'sessa-chess']].map(([from, to]) => `--remap-path-prefix=${from}=${to}`)
 
 // The same for libraries written in C, which Microsoft's compiler would otherwise stamp with the full path of each file.
 // It is the whole user folder because some build scripts write the folders inside it in Windows' short form.

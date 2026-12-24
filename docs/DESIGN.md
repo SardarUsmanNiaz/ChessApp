@@ -1,6 +1,6 @@
-# Tabiya: design and decisions
+# Sessa Chess: design and decisions
 
-*Tabiya* (working title) is the position where theory ends and your own thinking begins.
+Named after the inventor of chess in the legend of the wheat and the chessboard. The logo, colours, type and voice are in [`brand/README.md`](../brand/README.md).
 
 **North star:** help every player understand their chess and make real progress, in an app that feels effortless, powerful and delightful. Free, Windows 10/11, offline-first.
 
@@ -33,13 +33,14 @@ Across all of it: command palette, full keyboard control, dark and light themes,
 | Engine | Stockfish 19, separate UCI process | Strongest available; one binary adapts to any CPU | Linking it into the app |
 | Bots | Maia-2 through ONNX Runtime, Stockfish above its range | MIT; predicts human moves by rating | Maia-1: GPL. Maia-3: AGPL. Weakened Stockfish alone: inhuman mistakes |
 | Storage | SQLite | One local file, easy to back up | |
+| The old name | On first start the library of Tabiya, as the app was called, is copied over; the old file is only read | Nobody loses a game over a name | Keeping the old folder name for ever |
 | Puzzles, openings | Lichess databases | CC0 | |
 
 **Licensing:** our own code links no GPL code, so its licence stays the owner's choice. Stockfish is GPL-3.0; we ship it unmodified as a separate program with its licence and a source link.
 
 ## How it looks
 
-- **Three materials.** Baize green frames the app and runs into the title bar. Ivory is the ink on it. Boxwood marks the move, square or button that matters now.
+- **Three materials.** Field green frames the app and runs into the title bar. Ivory is the ink on it. Grain gold marks the move, square or button that matters now.
 - **One green card a page**, for the one thing to do next. If everything is highlighted, nothing is.
 - **Boards, not words.** Themes, lessons, openings and games are shown as small boards.
 - **Everything has a visible place.** A feature that exists only as a shortcut does not count as present.

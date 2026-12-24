@@ -133,7 +133,7 @@ fn a_backup_holds_everything_and_can_replace_a_library() {
 
 #[test]
 fn a_library_from_the_first_version_is_upgraded_with_everything_kept() {
-    let folder = std::env::temp_dir().join(format!("tabiya-upgrade-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("sessa-upgrade-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     let path = folder.join("library.db");
     let mut lib = Library::open(&path).unwrap();
@@ -151,6 +151,43 @@ fn a_library_from_the_first_version_is_upgraded_with_everything_kept() {
     let progress = lib.progress(1).unwrap();
     assert_eq!((progress.attempted, progress.waiting, progress.streak), (1, 1, 1));
     drop(lib);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_library_moves_in_from_the_folder_of_the_old_name() {
+    let folder = std::env::temp_dir().join(format!("sessa-move-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let (old, new) = (folder.join("old.db"), folder.join("new.db"));
+    // Nothing to bring along: a fresh library.
+    assert_eq!(Library::open_or_move_in(&new, &old).unwrap().list(&all()).unwrap().1, 0);
+    std::fs::remove_file(&new).unwrap();
+
+    let mut lib = Library::open(&old).unwrap();
+    lib.add(&chesscom(), Some("PlayerA")).unwrap();
+    lib.set_setting("theme", "dark").unwrap();
+    drop(lib);
+    let before = std::fs::read(&old).unwrap();
+    let lib = Library::open_or_move_in(&new, &old).unwrap();
+    assert_eq!((lib.list(&all()).unwrap().1, lib.setting("theme").unwrap().as_deref()), (3, Some("dark")));
+    assert!(std::fs::read(&old).unwrap() == before, "the old library is only read");
+
+    // It moves in once. After that the new library goes its own way.
+    let id = lib.list(&all()).unwrap().0[0].id;
+    lib.delete(id).unwrap();
+    drop(lib);
+    assert_eq!(Library::open_or_move_in(&new, &old).unwrap().list(&all()).unwrap().1, 2);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn an_old_library_that_cannot_be_read_is_not_replaced_by_an_empty_one() {
+    let folder = std::env::temp_dir().join(format!("sessa-broken-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let (old, new) = (folder.join("old.db"), folder.join("new.db"));
+    std::fs::write(&old, "not a library at all, but long enough to look like a file with something in it".repeat(40)).unwrap();
+    assert!(Library::open_or_move_in(&new, &old).is_err());
+    assert!(!new.exists());
     std::fs::remove_dir_all(folder).unwrap();
 }
 

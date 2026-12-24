@@ -1,6 +1,8 @@
-# Tabiya
+![Sessa Chess. Every move adds up.](brand/hero.jpg)
 
-A free chess app for Windows that helps you understand your own games. *Tabiya* is a working title: it is the position where opening theory ends and your own thinking begins.
+# Sessa Chess
+
+A free chess app for Windows that helps you understand your own games. It is named after the sage who, in the legend, invented chess and asked for one grain of wheat on the first square, two on the second, four on the third. Small things add up.
 
 ![Reviewing a game](docs/review.png)
 
@@ -44,7 +46,7 @@ Then, from `src-tauri`:
 node ../scripts/release.mjs            # make the installer, in target/release/bundle/nsis
 ```
 
-Set `TABIYA_DATA` to a folder to keep the library there instead of in your user profile. Do this when testing, so your own games stay out of it.
+Set `SESSA_DATA` to a folder to keep the library there instead of in your user profile. Do this when testing, so your own games stay out of it.
 
 ## Testing
 
@@ -64,6 +66,7 @@ cargo run --release -p chess-services --example calibrate -- 45 1500:0.8:0.045:1
 | `crates/wasm` | The core compiled for the interface |
 | `src-tauri` | The Windows app that joins them |
 | `ui` | The interface, in React |
+| `brand` | Logo, colours, type and voice, with a guide |
 | `docs/DESIGN.md` | What was decided, and why |
 
 ## Credits

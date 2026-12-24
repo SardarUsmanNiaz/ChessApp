@@ -14,7 +14,7 @@
 .run .yes { background: var(--good); } .run .no { background: var(--bad); }
 .dots { display: flex; gap: 5px; }
 .dots i { flex: 1; max-width: 46px; height: 7px; border-radius: 4px; background: var(--well); }
-.dots .yes { background: var(--good); } .dots .no { background: var(--bad); } .dots .seen { background: var(--ink-3); } .dots .now { background: var(--boxwood); }
+.dots .yes { background: var(--good); } .dots .no { background: var(--bad); } .dots .seen { background: var(--ink-3); } .dots .now { background: var(--grain); }
 .huge { font-size: 86px; font-weight: 660; line-height: 1; font-variation-settings: 'FLAR' 100; letter-spacing: -0.03em; }
 .rush-clock { display: flex; align-items: center; gap: 9px; margin: 8px 0 2px; font-size: 26px; font-weight: 640; } .rush-clock.low { color: var(--bad); }
 .lives { display: flex; gap: 8px; margin-top: 4px; }

@@ -35,7 +35,7 @@ function textsIn(folder, licence) {
 
 const packages = []
 const linked = new Set(
-  execFileSync('cargo', ['tree', '-p', 'tabiya', '-e', 'normal', '--target', TARGET, '--prefix', 'none', '-f', '{p}'], { cwd: root, encoding: 'utf8' })
+  execFileSync('cargo', ['tree', '-p', 'sessa-chess', '-e', 'normal', '--target', TARGET, '--prefix', 'none', '-f', '{p}'], { cwd: root, encoding: 'utf8' })
     .split('\n').map((l) => l.trim().split(' ').slice(0, 2).join(' ')).filter(Boolean))
 const metadata = JSON.parse(execFileSync('cargo', ['metadata', '--format-version', '1', '--filter-platform', TARGET], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 }))
 for (const p of metadata.packages) {

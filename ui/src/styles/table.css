@@ -72,7 +72,7 @@
 .graph svg { display: block; width: 100%; height: 86px; border-radius: 5px; background: var(--ebony-side); box-shadow: 0 0 0 1px var(--line); cursor: pointer; overflow: hidden; }
 .graph .area { fill: var(--ivory-side); }
 .graph .mid { stroke: var(--ink-3); stroke-width: 1; opacity: 0.55; vector-effect: non-scaling-stroke; }
-.graph .now { stroke: var(--boxwood); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.graph .now { stroke: var(--grain); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
 .graph .cross { stroke: var(--ink-3); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .graph .pin { position: absolute; width: 11px; height: 11px; margin: -5.5px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px var(--card); pointer-events: none; }
 .graph .tip { position: absolute; top: 100%; margin-top: -4px; padding: 5px 9px; border-radius: var(--r-s); background: var(--ink); color: var(--page); font-size: 12.5px; font-weight: 560; white-space: nowrap; pointer-events: none; z-index: 4; transform: translateX(-50%); }
@@ -81,7 +81,7 @@
 .moves .no { color: var(--ink-3); padding: 5px 6px 5px 0; text-align: right; }
 .moves .mv { display: flex; align-items: center; gap: 7px; min-height: 31px; padding: 0 9px; border-radius: 5px; text-align: left; font-weight: 540; }
 .moves .mv:hover, .side .mv:hover { background: var(--raise); }
-.moves .mv[aria-current], .side .mv[aria-current] { background: var(--boxwood); color: var(--on-boxwood); }
+.moves .mv[aria-current], .side .mv[aria-current] { background: var(--grain); color: var(--on-grain); }
 .moves .badge { min-width: 19px; height: 19px; font-size: 10.5px; }
 .moves .time { margin-left: auto; font-size: 11.5px; font-weight: 400; color: var(--ink-3); }
 .moves .mv[aria-current] .time { color: inherit; }
@@ -92,7 +92,7 @@
 .notes .row { gap: 5px; }
 .notes .row button { flex: 1; height: 30px; border-radius: var(--r-s); background: var(--raise); font-weight: 720; color: var(--ink-2); }
 .notes .row button:hover { color: var(--ink); }
-.notes .row button[aria-pressed='true'] { background: var(--boxwood); color: var(--on-boxwood); }
+.notes .row button[aria-pressed='true'] { background: var(--grain); color: var(--on-grain); }
 
 .lines { border-bottom: 1px solid var(--line); padding: 6px 10px 10px; min-height: 148px; }
 .lines .top { display: flex; align-items: center; gap: 10px; min-height: 34px; color: var(--ink-2); font-size: 12.5px; }
