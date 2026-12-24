@@ -1,17 +1,23 @@
 import { save } from '@tauri-apps/plugin-dialog'
-import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Download, FlipVertical2, Power, Trash2, ArrowUpToLine } from 'lucide-react'
+import { ArrowUpToLine, BookmarkPlus, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Copy, Download, Ellipsis, FlipVertical2, Grid2x2Plus, Power, Swords, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Board, type Arrow } from '../board/Board'
 import { backend, message } from '../lib/backend'
+import { isBlank } from '../lib/boards'
 import { asGood } from '../lib/judge'
 import { CLASSES, CLASS_ORDER, ERRORS, scoreText, winChance } from '../lib/classes'
 import { START_FEN, nameLine, viewOf, writePgn } from '../lib/rules'
 import { sounds, soundForMove } from '../lib/sound'
 import { useStore } from '../lib/store'
-import { addLine, addMove, isMainline, mainline, movesTo, promote, removeFrom } from '../lib/tree'
-import type { Review, ReviewedMove, Side, Theory } from '../lib/types'
+import { addLine, addMove, header, isMainline, mainline, movesTo, promote, removeFrom, setComment, setGlyph } from '../lib/tree'
+import type { GameRow as Row, GameTree, Review, ReviewedMove, Side, Theory } from '../lib/types'
+import { BoardTabs } from '../parts/BoardTabs'
+import { Editor } from '../parts/Editor'
 import { Explorer } from '../parts/Explorer'
+import { GameRow } from '../parts/GameRow'
 import { Graph } from '../parts/Graph'
+import { Intake } from '../parts/Intake'
+import { Menu } from '../parts/Menu'
 import { MoveList } from '../parts/MoveList'
 import { PlayerBar, playerOf } from '../parts/Players'
 import { Rim } from '../parts/Rim'
@@ -21,9 +27,21 @@ import { useEngine } from '../parts/useEngine'
 interface Retry { index: number; state: 'trying' | 'checking' | 'right' | 'wrong'; san?: string }
 
 export function Game() {
-  const { tree, at, review, tab, orientation, settings, row, select, setTree, setReview, setTab, flip, tell } = useStore()
+  const board = useStore((s) => s.board)
+  const [editing, setEditing] = useState<string | null>(null)
+  return (
+    <div className="workspace">
+      <BoardTabs />
+      <div className="table">{editing ? <Editor key={board} fen={editing} onLeave={() => setEditing(null)} /> : <Workspace key={board} onEdit={setEditing} />}</div>
+    </div>
+  )
+}
+
+function Workspace({ onEdit }: { onEdit: (fen: string) => void }) {
+  const { tree, at, review, tab, orientation, settings, row, board, reviewing, startReview, keepGame, playPosition, select, setTree, setReview, setTab, flip, tell } = useStore()
   const [engineOn, setEngineOn] = useState(true)
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+  const progress = reviewing?.board === board ? reviewing : null
+  const blank = isBlank({ tree, row })
   const [retry, setRetry] = useState<Retry | null>(null)
   const [theory, setTheory] = useState<Theory | null>(null)
 
@@ -31,7 +49,7 @@ export function Game() {
   const view = viewOf(node.fen, tree.chess960)
   const main = useMemo(() => mainline(tree), [tree])
   const index = main.indexOf(at) // the reviewed position, or -1 inside a variation
-  const live = useEngine(tab === 'analysis' && engineOn && !progress)
+  const live = useEngine(tab === 'analysis' && engineOn && !progress && !blank)
   const verdict = index > 0 ? review?.moves[index - 1] : undefined
   const reviewed = verdict?.uci === node.uci ? verdict : undefined
 
@@ -60,7 +78,6 @@ export function Game() {
     return () => window.removeEventListener('keydown', press)
   }, [step, flip])
 
-  const mainMoves = main.slice(1).map((i) => tree.nodes[i]!.uci).join(' ')
   useEffect(() => {
     let current = true
     const setup = { fen: tree.nodes[0]!.fen, moves: movesTo(tree, at), chess960: tree.chess960 }
@@ -69,21 +86,6 @@ export function Game() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [node.fen])
   const opening = theory?.names.findLast(Boolean)
-
-  const start = async () => {
-    setProgress({ done: 0, total: main.length })
-    try {
-      const setup = { fen: tree.nodes[0]!.fen, moves: mainMoves ? mainMoves.split(' ') : [], chess960: tree.chess960 }
-      const result = await backend.review(setup, settings.reviewNodes, row?.id ?? null, setProgress)
-      setReview(result)
-      select(0)
-      sounds.done()
-    } catch (e) {
-      if (!message(e).includes('cancelled')) tell(message(e), true)
-    } finally {
-      setProgress(null)
-    }
-  }
 
   const play = (uci: string) => {
     if (retry) return void judge(uci)
@@ -123,7 +125,7 @@ export function Game() {
   const learnLine = async () => {
     try {
       const added = await backend.addLine(orientation, movesTo(tree, at), opening?.name ?? 'Your line')
-      tell(added ? `${added} ${added === 1 ? 'move' : 'moves'} for ${orientation === 'white' ? 'White' : 'Black'} added. Practise them under Train.` : 'This line is already in your repertoire.')
+      tell(added ? `${added} ${added === 1 ? 'move' : 'moves'} for ${orientation === 'white' ? 'White' : 'Black'} added. Practise them under Openings.` : 'This line is already in your repertoire.')
     } catch (e) {
       tell(message(e), true)
     }
@@ -135,6 +137,16 @@ export function Game() {
     if (!path) return
     backend.writeFile(path, writePgn(tree)).then(() => tell('Game saved.'), (e) => tell(message(e), true))
   }
+
+  const copy = (text: string, what: string) => void navigator.clipboard.writeText(text).then(() => tell(`${what} copied.`), () => tell('Windows did not allow copying.', true))
+  const choices = [
+    { label: 'Copy the position', hint: 'FEN', icon: <Copy size={16} />, run: () => copy(node.fen, 'Position') },
+    { label: 'Copy the game', hint: 'PGN', icon: <Copy size={16} />, run: () => copy(writePgn(tree), 'Game') },
+    { label: 'Save as a file', hint: 'PGN', icon: <Download size={16} />, run: () => void exportPgn() },
+    { label: row ? 'Already in your games' : 'Keep in your games', icon: <BookmarkPlus size={16} />, run: () => void keepGame(), disabled: Boolean(row) || main.length < 2 },
+    { label: 'Play from here', icon: <Swords size={16} />, run: () => playPosition(node.fen, tree.chess960), disabled: !view.moves.length },
+    { label: 'Change the position', icon: <Grid2x2Plus size={16} />, run: () => onEdit(node.fen), disabled: tree.chess960 },
+  ]
 
   const arrows: Arrow[] = []
   if (tab === 'review' && reviewed?.bestUci && !retry && ERRORS.has(reviewed.class)) {
@@ -159,7 +171,7 @@ export function Game() {
   const bar = (side: Side) => <PlayerBar {...playerOf(tree, side)} side={side} fen={node.fen} pieceSet={settings.pieces} clock={clockOf(side)} />
 
   return (
-    <div className="table">
+    <>
       <div className="side-board">
         {bar(top!)}
         <div className="stage">
@@ -173,20 +185,20 @@ export function Game() {
         </div>
         {bar(bottom!)}
       </div>
-      <aside className="panel">
+      {blank ? <Start onEdit={() => onEdit(node.fen)} /> : <aside className="panel">
         <div className="tabs" role="tablist">
           {(['review', 'analysis', 'openings'] as const).map((t) => (
             <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setRetry(null) }}>{t[0]!.toUpperCase() + t.slice(1)}</button>
           ))}
-          <button className="icon-btn" title="Save as PGN" onClick={exportPgn}><Download size={17} /></button>
+          <Menu title="Copy, save or play on" icon={<Ellipsis size={18} />} choices={choices} />
         </div>
-        {tab === 'review' && !review && <StartReview moves={main.length - 1} progress={progress} onStart={start} />}
+        {tab === 'review' && !review && <StartReview tree={tree} row={row} moves={main.length - 1} progress={progress} busy={Boolean(reviewing) && !progress} onStart={() => void startReview()} />}
         {tab === 'review' && review && (
           <>
             {retry
               ? <RetryCard retry={retry} target={review.moves[retry.index]!} onAgain={() => setRetry({ ...retry, state: 'trying' })} onDone={() => { setRetry(null); select(main[retry.index + 1]!) }} />
               : index === 0
-                ? <Overview review={review} tree={tree} onNext={() => step('next')} graph={graph} />
+                ? <Overview review={review} tree={tree} row={row} onNext={() => step('next')} graph={graph} />
                 : <Verdict move={reviewed} review={review} index={index} tree={tree} at={at} onRetry={beginRetry}
                     onShowBest={() => {
                       const parent = main[index - 1]!
@@ -231,6 +243,7 @@ export function Game() {
         {tab === 'openings' && !tree.chess960 && <Explorer fen={node.fen} onPlay={play} />}
         {tab === 'openings' && tree.chess960 && <p className="quiet pad">Chess960 games start from shuffled positions, so there is no opening theory for them.</p>}
         {!overview && <div className="panel-body"><MoveList tree={tree} at={at} review={review} onPick={show} /></div>}
+        {tab === 'analysis' && at !== 0 && <Notes key={at} tree={tree} at={at} onChange={(t) => setTree(t, at)} />}
         <div className="transport">
           <button className="icon-btn" title="Start (Up)" onClick={() => step('first')}><ChevronFirst size={20} /></button>
           <button className="icon-btn" title="Back (Left)" onClick={() => step('back')}><ChevronLeft size={20} /></button>
@@ -238,9 +251,52 @@ export function Game() {
           <button className="icon-btn" title="End (Down)" onClick={() => step('last')}><ChevronLast size={20} /></button>
           <button className="icon-btn" title="Turn the board (T)" onClick={flip}><FlipVertical2 size={18} /></button>
         </div>
-      </aside>
+      </aside>}
+    </>
+  )
+}
+
+/** What an empty board offers: every way to put something on it. */
+function Start({ onEdit }: { onEdit: () => void }) {
+  const [recent, setRecent] = useState<Row[]>([])
+  const version = useStore((s) => s.libraryVersion)
+  useEffect(() => { backend.games({ limit: 5, offset: 0 }).then((p) => setRecent(p.games), () => {}) }, [version])
+  return (
+    <aside className="panel">
+      <div className="panel-body start">
+        <h2>What shall we look at?</h2>
+        <p className="quiet">Paste it here and it opens. Or just start moving pieces.</p>
+        <Intake />
+        <button className="wide-choice" onClick={onEdit}><Grid2x2Plus size={20} /><span><strong>Set up a position</strong><small>Place the pieces yourself</small></span></button>
+        {recent.length > 0 && <><h3>Your latest games</h3><div className="games compact">{recent.map((g) => <GameRow key={g.id} row={g} compact />)}</div></>}
+      </div>
+    </aside>
+  )
+}
+
+const GLYPHS: [number, string, string][] = [[1, '!', 'Good move'], [2, '?', 'Mistake'], [3, '!!', 'Brilliant move'], [4, '??', 'Blunder'], [5, '!?', 'Interesting move'], [6, '?!', 'Doubtful move']]
+
+/** Your own marks and words on a move. They are saved with the game. */
+function Notes({ tree, at, onChange }: { tree: GameTree; at: number; onChange: (tree: GameTree) => void }) {
+  const { nags, comment } = tree.nodes[at]!
+  const [text, setText] = useState(comment)
+  const keep = () => { if (text.trim() !== comment) onChange(setComment(tree, at, text.trim())) }
+  return (
+    <div className="notes">
+      <div className="row">{GLYPHS.map(([n, sign, name]) => <button key={n} title={name} aria-pressed={nags.includes(n)} onClick={() => onChange(setGlyph(tree, at, n))}>{sign}</button>)}</div>
+      <input className="field" placeholder={`Your note on ${tree.nodes[at]!.san}`} aria-label="Your note" value={text} onChange={(e) => setText(e.target.value)} onBlur={keep} onKeyDown={(e) => e.key === 'Enter' && keep()} />
     </div>
   )
+}
+
+/** Where and when a game was played, and how it ended. */
+function facts(tree: GameTree, row: Row | null): string {
+  const known = (key: string) => { const v = header(tree, key); return v && !v.startsWith('?') ? v : null }
+  const year = known('Date')?.slice(0, 4)
+  const place = row && row.game.source !== 'pgn' ? null : known('Site')?.startsWith('http') ? null : known('Site') ?? known('Event')
+  const result = { '1-0': 'White won', '0-1': 'Black won', '1/2-1/2': 'Draw' }[tree.result]
+  return [result, row?.game.ending && result ? { resign: 'by resignation', mate: 'by checkmate', checkmated: 'by checkmate', timeout: 'on time', outoftime: 'on time' }[row.game.ending] : null].filter(Boolean).join(' ')
+    + (place ? `${result ? '. ' : ''}${place}` : '') + (year ? `${place || result ? ', ' : ''}${year}` : '')
 }
 
 /** Where the moving piece ended up; for castling that is the king's square, not the rook's. */
@@ -250,11 +306,11 @@ function landing(uci: string, san: string, ply: number) {
   return san.startsWith('O-O') ? `g${rank}` : uci.slice(2, 4)
 }
 
-function StartReview({ moves, progress, onStart }: { moves: number; progress: { done: number; total: number } | null; onStart: () => void }) {
+function StartReview({ tree, row, moves, progress, busy, onStart }: { tree: GameTree; row: Row | null; moves: number; progress: { done: number; total: number } | null; busy: boolean; onStart: () => void }) {
   if (progress) {
     return (
       <div className="centre" style={{ justifyItems: 'stretch' }}>
-        <h2>Reviewing your game</h2>
+        <h2>Reviewing the game</h2>
         <div className="progress"><i style={{ width: `${(progress.done / progress.total) * 100}%` }} /></div>
         <div className="row"><span className="quiet grow">{progress.done} of {progress.total} positions</span><button className="btn plain" onClick={() => void backend.cancelReview()}>Cancel</button></div>
       </div>
@@ -263,13 +319,14 @@ function StartReview({ moves, progress, onStart }: { moves: number; progress: { 
   return (
     <div className="centre">
       <h2>{moves ? 'See what decided this game' : 'Nothing to review yet'}</h2>
+      {moves > 0 && facts(tree, row) && <p>{facts(tree, row)}</p>}
       <p className="quiet">{moves ? 'Every move is checked by Stockfish, then explained: what went wrong, why, and what was better.' : 'Play some moves on the board, or open a game from your library.'}</p>
-      {moves > 0 && <button className="btn main big" onClick={onStart}>Review game</button>}
+      {moves > 0 && <button className="btn main big" disabled={busy} onClick={onStart}>{busy ? 'Another review is running' : 'Review game'}</button>}
     </div>
   )
 }
 
-function Overview({ review, tree, onNext, graph }: { review: Review; tree: Parameters<typeof playerOf>[0]; onNext: () => void; graph: ReactNode }) {
+function Overview({ review, tree, row, onNext, graph }: { review: Review; tree: GameTree; row: Row | null; onNext: () => void; graph: ReactNode }) {
   const count = (side: Side, kind: string) => review[side].counts.find(([c]) => c === kind)?.[1] ?? 0
   const phases = ['Opening', 'Middlegame', 'Endgame']
   const show = (v: number | null) => (v === null ? '–' : Math.round(v))
@@ -287,7 +344,9 @@ function Overview({ review, tree, onNext, graph }: { review: Review; tree: Param
       </div>
       {graph}
       <p className="story">{review.summary}</p>
-      <div style={{ padding: '0 18px 18px' }}><button className="btn main big" onClick={onNext}>Walk through the game</button></div>
+      {facts(tree, row) && <p className="quiet pad">{facts(tree, row)}</p>}
+      <div className="row wrap pad"><button className="btn main big" onClick={onNext}>Walk through the game</button>
+        {!row && <button className="btn big" title="It joins your games, with this review" onClick={() => void useStore.getState().keepGame()}><BookmarkPlus size={17} />Keep it</button>}</div>
       <table className="tally">
         <tbody>
           {CLASS_ORDER.filter((c) => count('white', c) + count('black', c) > 0).map((c) => (

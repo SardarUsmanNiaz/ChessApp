@@ -1,9 +1,10 @@
 import { create } from 'zustand'
 import { backend, message } from './backend'
-import { readPgn } from './rules'
-import { setVolume } from './sound'
-import { endOf, header, mainline, newTree } from './tree'
-import type { Session } from '../screens/Train'
+import { blankBoard, isBlank, packBoards, titleOf, unpackBoards, type OpenBoard, type Tab } from './boards'
+import { readPgn, writePgn } from './rules'
+import type { Place, Sessions } from './sessions'
+import { setVolume, sounds } from './sound'
+import { endOf, header, mainline } from './tree'
 import type { GameRow, GameTree, Review, Side } from './types'
 
 export interface Settings {
@@ -24,7 +25,7 @@ const DEFAULTS: Settings = {
   reviewNodes: 700_000, engineLines: 3, chesscom: '', lichess: '', rating: 1200,
 }
 
-export type Screen = 'home' | 'play' | 'game' | 'train' | 'library' | 'insights' | 'settings'
+export type Screen = 'home' | 'play' | 'game' | 'puzzles' | 'learn' | 'openings' | 'library' | 'insights' | 'settings'
 
 export type Site = 'chesscom' | 'lichess'
 export const SITES: Record<Site, string> = { chesscom: 'Chess.com', lichess: 'Lichess' }
@@ -35,14 +36,21 @@ interface Store {
   notice: { text: string; bad: boolean; undo?: () => void } | null
   /** Things on their way out, hidden from lists while they can still be brought back. */
   leaving: string[]
+  /** Every open board in tab order. The one in front lives in the fields below; its entry here may be behind. */
+  boards: OpenBoard[]
+  board: number
   tree: GameTree
   at: number
   row: GameRow | null
   review: Review | null
   orientation: Side
   tab: Tab
-  /** The training in progress, kept so that leaving the screen does not lose it. */
-  practice: Session | null
+  /** The review under way, and the board it belongs to. */
+  reviewing: { board: number; done: number; total: number } | null
+  /** Practice in progress, kept so that leaving the screen does not lose it. */
+  sessions: { [P in Place]: Sessions[P] | null }
+  /** A position to start the next bot game from. */
+  playFrom: { fen: string; chess960: boolean } | null
   /** An unfinished game against a bot, written down by `pack`; empty when there is none. */
   aside: string
   /** New games so far for each site being synced. */
@@ -64,14 +72,22 @@ interface Store {
   setTree: (tree: GameTree, at: number) => void
   setReview: (review: Review | null) => void
   setTab: (tab: Tab) => void
-  setPractice: (practice: Session | null) => void
+  setSession: <P extends Place>(place: P, session: Sessions[P] | null) => void
+  /** Opens a practice screen with something to do. */
+  practise: <P extends Place>(place: P, session: Sessions[P]) => void
+  newBoard: () => void
+  showBoard: (id: number) => void
+  closeBoard: (id: number) => void
+  startReview: () => Promise<void>
+  /** Puts the game on the board into the library, with its review. */
+  keepGame: () => Promise<void>
+  playPosition: (fen: string, chess960: boolean) => void
   setAside: (aside: string) => void
   flip: () => void
-  openGame: (id: number) => Promise<void>
-  openTree: (tree: GameTree, at?: number) => void
+  /** Opens a library game, and with `begin` reviews it straight away if that has not been done. */
+  openGame: (id: number, begin?: boolean) => Promise<void>
+  openTree: (tree: GameTree, at?: number, part?: Partial<OpenBoard>) => void
 }
-
-export type Tab = 'review' | 'analysis' | 'openings'
 
 /** Enough to find every real mistake; a single review goes deeper. */
 const QUICK_NODES = 250_000
@@ -80,6 +96,11 @@ const QUICK_NODES = 250_000
 const UNDO = 6000
 
 let noticeTimer: ReturnType<typeof setTimeout>
+
+type Front = Omit<OpenBoard, 'id'>
+const front = (b: Front): Front => ({ tree: b.tree, at: b.at, row: b.row, review: b.review, orientation: b.orientation, tab: b.tab })
+/** All boards, with the one in front as it is right now. */
+export const allBoards = (s: Pick<Store, 'boards' | 'board'> & Front): OpenBoard[] => s.boards.map((b) => (b.id === s.board ? { id: b.id, ...front(s) } : b))
 
 export const useStore = create<Store>((set, get) => ({
   settings: DEFAULTS,
@@ -93,17 +114,26 @@ export const useStore = create<Store>((set, get) => ({
   review: null,
   orientation: 'white',
   tab: 'analysis',
-  practice: null,
+  boards: [],
+  board: 1,
+  reviewing: null,
+  sessions: { puzzles: null, learn: null, openings: null },
+  playFrom: null,
   aside: '',
   syncing: {},
   libraryVersion: 0,
   batch: null,
 
   load: async () => {
-    const [saved, aside] = await Promise.all(['settings', 'match'].map((key) => backend.setting(key).catch(() => null)))
+    const [saved, aside, left] = await Promise.all(['settings', 'match', 'boards'].map((key) => backend.setting(key).catch(() => null)))
     const settings = { ...DEFAULTS, ...(saved ? (JSON.parse(saved) as Partial<Settings>) : {}) }
     setVolume(settings.volume)
-    set({ settings, tree: newTree(), aside: aside ?? '' })
+    const { boards, board } = unpackBoards(left ?? '') ?? { boards: [blankBoard(1)], board: 1 }
+    const current = boards.find((b) => b.id === board)!
+    set({ settings, aside: aside ?? '', boards, board, ...front(current) })
+    // Reviews of library games are kept with the game.
+    for (const { id, row } of boards) if (row) void backend.savedReview(row.id).then((review) => patch(id, { review }), () => {})
+    keepBoards()
   },
   sync: async (site, quiet = false) => {
     const user = get().settings[site].trim()
@@ -181,24 +211,126 @@ export const useStore = create<Store>((set, get) => ({
   setTree: (tree, at) => set({ tree, at }),
   setReview: (review) => set({ review }),
   setTab: (tab) => set({ tab }),
-  setPractice: (practice) => set({ practice }),
+  setSession: (place, session) => set((s) => ({ sessions: { ...s.sessions, [place]: session } })),
+  practise: (place, session) => set((s) => ({ sessions: { ...s.sessions, [place]: session }, screen: place })),
+  newBoard: () => {
+    const boards = allBoards(get())
+    const empty = boards.find(isBlank)
+    const next = empty ?? blankBoard(Math.max(...boards.map((b) => b.id)) + 1)
+    set({ boards: empty ? boards : [...boards, next], board: next.id, ...front(next), tab: 'analysis', screen: 'game' })
+  },
+  showBoard: (id) => {
+    const boards = allBoards(get())
+    const next = boards.find((b) => b.id === id)
+    if (next) set({ boards, board: id, ...front(next), screen: 'game' })
+  },
+  closeBoard: (id) => {
+    const before = allBoards(get())
+    const { board, reviewing } = get()
+    const i = before.findIndex((b) => b.id === id)
+    const closed = before[i]
+    if (!closed) return
+    if (reviewing?.board === id) void backend.cancelReview()
+    const rest = before.filter((b) => b.id !== id)
+    const boards = rest.length ? rest : [blankBoard(id + 1)]
+    const next = id === board ? boards[Math.min(i, boards.length - 1)]! : boards.find((b) => b.id === board)!
+    set({ boards, board: next.id, ...front(next) })
+    if (!isBlank(closed)) {
+      get().tell(`Closed ${titleOf(closed)}.`, false, () => {
+        const now = allBoards(get()).filter((b) => rest.length || !isBlank(b))
+        set({ boards: [...now.slice(0, i), closed, ...now.slice(i)], board: id, ...front(closed), screen: 'game', notice: null })
+      })
+    }
+  },
+  startReview: async () => {
+    const { board, tree, row, settings, reviewing } = get()
+    if (reviewing) return
+    const moves = mainline(tree).slice(1).map((id) => tree.nodes[id]!.uci)
+    if (!moves.length) return
+    const progress = (p: { done: number; total: number }) => set({ reviewing: { board, ...p } })
+    progress({ done: 0, total: moves.length + 1 })
+    try {
+      const review = await backend.review({ fen: tree.nodes[0]!.fen, moves, chess960: tree.chess960 }, settings.reviewNodes, row?.id ?? null, progress)
+      patch(board, { review, at: 0, tab: 'review' })
+      set((s) => ({ libraryVersion: s.libraryVersion + 1 }))
+      sounds.done()
+    } catch (e) {
+      if (!message(e).includes('cancelled')) get().tell(message(e), true)
+    } finally {
+      set({ reviewing: null })
+    }
+  },
+  keepGame: async () => {
+    const { tree, review, board, settings } = get()
+    const user = settings.chesscom || settings.lichess || null
+    const name = (key: string) => header(tree, key) ?? '?'
+    const number = (key: string) => Number(header(tree, key)) || null
+    const played = Date.parse((header(tree, 'Date') ?? '').replace(/\./g, '-'))
+    try {
+      const id = await backend.saveGame({
+        source: 'pgn', externalId: `kept-${Date.now()}`, url: null, pgn: writePgn(tree), white: name('White'), black: name('Black'),
+        whiteRating: number('WhiteElo'), blackRating: number('BlackElo'), result: tree.result, ending: '', speed: '',
+        timeControl: header(tree, 'TimeControl') ?? '-', rated: false, playedAt: Number.isNaN(played) ? 0 : played / 1000,
+      }, user)
+      if (review) await backend.saveReview(id, review)
+      patch(board, { row: await backend.game(id) })
+      set((s) => ({ libraryVersion: s.libraryVersion + 1 }))
+      get().tell('Kept in your games.')
+    } catch (e) {
+      get().tell(message(e), true)
+    }
+  },
+  playPosition: (fen, chess960) => set({ playFrom: { fen, chess960 }, screen: 'play' }),
   setAside: (aside) => {
     if (aside === get().aside) return
     set({ aside })
     backend.setSetting('match', aside).catch((e) => get().tell(message(e), true))
   },
   flip: () => set((s) => ({ orientation: s.orientation === 'white' ? 'black' : 'white' })),
-  openGame: async (id) => {
-    try {
-      const [row, review] = await Promise.all([backend.game(id), backend.savedReview(id)])
-      if (!row) throw new Error('That game is no longer in your library.')
-      const tree = readPgn(row.game.pgn)[0][0]
-      if (!tree) throw new Error('This game could not be read.')
-      set({ row, review, tree, at: 0, orientation: row.userColor ?? 'white', tab: 'review', screen: 'game' })
-    } catch (e) {
-      get().tell(message(e), true)
+  openGame: async (id, begin = false) => {
+    const open = allBoards(get()).find((b) => b.row?.id === id)
+    if (open) get().showBoard(open.id)
+    else {
+      try {
+        const [row, review] = await Promise.all([backend.game(id), backend.savedReview(id)])
+        if (!row) throw new Error('That game is no longer in your library.')
+        const tree = readPgn(row.game.pgn)[0][0]
+        if (!tree) throw new Error('This game could not be read.')
+        get().openTree(tree, 0, { row, review, orientation: row.userColor ?? 'white', tab: 'review' })
+      } catch (e) {
+        return get().tell(message(e), true)
+      }
     }
+    if (begin && !get().review) void get().startReview()
   },
-  openTree: (tree, at) =>
-    set({ tree, at: at ?? (header(tree, 'FEN') ? 0 : endOf(tree, 0)), row: null, review: null, orientation: 'white', tab: 'analysis', screen: 'game' }),
+  openTree: (tree, at, part) => {
+    const boards = allBoards(get())
+    const { settings } = get()
+    const mine = [settings.chesscom, settings.lichess].filter(Boolean).map((n) => n.toLowerCase())
+    const next: OpenBoard = {
+      id: Math.max(0, ...boards.map((b) => b.id)) + 1, tree, at: at ?? (header(tree, 'FEN') ? 0 : endOf(tree, 0)), row: null, review: null,
+      orientation: mine.includes(header(tree, 'Black')?.toLowerCase() ?? '') ? 'black' : 'white', tab: 'analysis', ...part,
+    }
+    // An empty board in front is used up; anything else stays open beside the new one.
+    const kept = boards.filter((b) => !isBlank(b))
+    set({ boards: [...kept, next], board: next.id, ...front(next), screen: 'game' })
+  },
 }))
+
+/** Changes a board whether or not it is the one in front. */
+function patch(id: number, part: Partial<Front>) {
+  useStore.setState((s) => ({ boards: s.boards.map((b) => (b.id === id ? { ...b, ...part } : b)), ...(s.board === id ? part : {}) }))
+}
+
+/** Writes the open boards down a moment after they change, so they are there next time. */
+function keepBoards() {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let known = useStore.getState()
+  useStore.subscribe((s) => {
+    const same = s.boards === known.boards && s.board === known.board && s.tree === known.tree && s.at === known.at && s.review === known.review && s.tab === known.tab && s.orientation === known.orientation
+    known = s
+    if (same) return
+    clearTimeout(timer)
+    timer = setTimeout(() => void backend.setSetting('boards', packBoards(allBoards(useStore.getState()), useStore.getState().board)).catch(() => {}), 700)
+  })
+}

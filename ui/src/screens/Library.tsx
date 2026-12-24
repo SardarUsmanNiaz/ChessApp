@@ -1,7 +1,8 @@
 import { open } from '@tauri-apps/plugin-dialog'
+import { ClipboardPaste, FolderOpen } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { backend, message } from '../lib/backend'
-import { importFile } from '../lib/files'
+import { importFile, openCopied } from '../lib/files'
 import { useStore } from '../lib/store'
 import type { GameRow as Row } from '../lib/types'
 import { Accounts } from '../parts/Accounts'
@@ -42,7 +43,7 @@ export function Library() {
   const filtered = Boolean(text || outcome || unreviewed)
   return (
     <div className="page">
-      <header><div><h1>Games</h1><p>{total === null ? '' : filtered ? `${total} match` : `${total} in your library`}</p></div><div className="row"><Batch /><button className="btn" onClick={() => void chooseFile()}>Open a PGN file</button></div></header>
+      <header><div><h1>Games</h1><p>{total === null ? '' : filtered ? `${total} match` : `${total} in your library`}</p></div><div className="row"><Batch /><button className="btn" onClick={() => void openCopied()}><ClipboardPaste size={17} />Paste a game</button><button className="btn" onClick={() => void chooseFile()}><FolderOpen size={17} />Open a PGN file</button></div></header>
       <Accounts />
       <section>
         <div className="row wrap" style={{ marginBottom: 10 }}>

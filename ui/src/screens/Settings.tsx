@@ -56,8 +56,11 @@ export function Settings() {
           <dt>Left, Right</dt><dd>Step through a game</dd>
           <dt>Up, Down</dt><dd>Go to the start or the end</dd>
           <dt>T</dt><dd>Turn the board</dd>
+          <dt>Ctrl+T, Ctrl+W</dt><dd>Open a new board, close this one</dd>
+          <dt>Ctrl+Tab</dt><dd>Go to the next open board</dd>
+          <dt>Ctrl+1 to 8</dt><dd>Go to a place in the app</dd>
           <dt>Ctrl+K</dt><dd>Search everything</dd>
-          <dt>Ctrl+V</dt><dd>Open a copied game or position</dd>
+          <dt>Ctrl+V</dt><dd>Open a copied game, position or Lichess link</dd>
         </dl>
       </section>
       <section>

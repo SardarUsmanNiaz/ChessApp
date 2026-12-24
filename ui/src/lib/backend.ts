@@ -1,6 +1,6 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
 import type {
-  Card, CardCounts, CardKind, Endgame, Explored, Filter, GameRow, ImportedGame, Insights, Limit, Masters, Practice, Puzzle, Review, Setup, Side, Snapshot, Theory,
+  Best, Card, CardCounts, CardKind, Endgame, Explored, Filter, Gap, GameRow, ImportedGame, Insights, Limit, Masters, Practice, Puzzle, Review, Setup, Side, Snapshot, Theory,
 } from './types'
 
 function listen<T>(handler?: (value: T) => void) {
@@ -37,6 +37,20 @@ export const backend = {
     invoke<number>('sync_games', { site, username, progress: listen(onProgress) }),
   nextPuzzle: (theme: string | null) => invoke<Puzzle | null>('next_puzzle', { theme }),
   answerPuzzle: (puzzle: Puzzle, solved: boolean) => invoke<Practice['rating']>('answer_puzzle', { puzzle, solved, now: now() }),
+  logPuzzle: (puzzle: Puzzle, solved: boolean, mode: string) => invoke<void>('log_puzzle', { puzzle, solved, mode, now: now() }),
+  puzzleRun: (count: number) => invoke<Puzzle[]>('puzzle_run', { count }),
+  missedPuzzles: (count: number) => invoke<Puzzle[]>('missed_puzzles', { count }),
+  lessonPuzzles: (theme: string, from: number, count: number) => invoke<Puzzle[]>('lesson_puzzles', { theme, from, count }),
+  /** Remembers a finished exercise; the best score of each mode is kept. */
+  recordRun: (mode: string, score: number) => invoke<void>('record_run', { mode, score, now: now() }),
+  bests: () => invoke<Best[]>('bests', { now: now() }),
+  gaps: (side: Side) => invoke<Gap[]>('gaps', { side }),
+  saveReview: (id: number, review: Review) => invoke<void>('save_review', { id, review, now: now() }),
+  openLink: (link: string) => invoke<{ kind: 'saved'; value: number } | { kind: 'pgn'; value: string } | null>('open_link', { link }),
+  copiedText: () => invoke<string>('copied_text'),
+  colourFrame: (frame: number, ink: number) => invoke<void>('colour_frame', { frame, ink }),
+  /** Today, counted in days, as the library counts them. */
+  today: () => Math.floor(now() / 86_400),
   playerRating: () => invoke<number | null>('player_rating'),
   practice: () => invoke<Practice>('progress', { now: now() }),
   cards: (kind: CardKind, dueOnly: boolean) => invoke<Card[]>('cards', { kind, dueOnly, now: now() }),

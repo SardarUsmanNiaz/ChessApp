@@ -1,32 +1,34 @@
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { ChartSpline, House, Library as Books, Microscope, Search, Settings as Cog, Swords, Target } from 'lucide-react'
+import { BookOpen, ChartSpline, GraduationCap, House, Library as Books, Microscope, Puzzle, Search, Settings as Cog, Swords } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { backend } from './lib/backend'
-import { openFile } from './lib/files'
-import { START_FEN } from './lib/rules'
+import { NOT_CHESS, openFile, openText } from './lib/files'
 import { useStore, type Screen } from './lib/store'
-import { newTree } from './lib/tree'
 import { Logo } from './parts/Logo'
 import { Game } from './screens/Game'
-import { Palette, openPasted } from './parts/Palette'
+import { Palette } from './parts/Palette'
 import { Home } from './screens/Home'
 import { Insights } from './screens/Insights'
+import { Learn } from './screens/Learn'
 import { Library } from './screens/Library'
+import { Openings } from './screens/Openings'
 import { Play } from './screens/Play'
+import { Puzzles } from './screens/Puzzles'
 import { Settings } from './screens/Settings'
-import { Train } from './screens/Train'
 
 const PLACES: [Screen, string, typeof House][] = [
   ['home', 'Home', House],
   ['play', 'Play', Swords],
-  ['game', 'Board', Microscope],
-  ['train', 'Train', Target],
+  ['game', 'Analyse', Microscope],
+  ['puzzles', 'Puzzles', Puzzle],
+  ['learn', 'Learn', GraduationCap],
+  ['openings', 'Openings', BookOpen],
   ['library', 'Games', Books],
   ['insights', 'Insights', ChartSpline],
 ]
-const SCREENS = { home: Home, play: Play, game: Game, library: Library, train: Train, insights: Insights, settings: Settings }
+const SCREENS = { home: Home, play: Play, game: Game, library: Library, puzzles: Puzzles, learn: Learn, openings: Openings, insights: Insights, settings: Settings }
 
 export function App() {
   const { screen, go, notice, settings, aside } = useStore()
@@ -35,13 +37,13 @@ export function App() {
     const typing = (e: Event) => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
     const press = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearching((s) => !s) }
-      else if ((e.ctrlKey || e.metaKey) && /^[1-6]$/.test(e.key)) { e.preventDefault(); visit(PLACES[+e.key - 1]![0]) }
+      else if ((e.ctrlKey || e.metaKey) && /^[1-8]$/.test(e.key)) { e.preventDefault(); go(PLACES[+e.key - 1]![0]) }
     }
     // Pasting anywhere opens the position or game.
     const paste = (e: ClipboardEvent) => {
       const text = e.clipboardData?.getData('text') ?? ''
       if (typing(e) || !text.trim()) return
-      if (!openPasted(text)) useStore.getState().tell('Copy a position (FEN) or a game (PGN) first, then paste.', true)
+      void openText(text).then((ok) => { if (!ok) useStore.getState().tell(NOT_CHESS, true) })
     }
     window.addEventListener('keydown', press)
     window.addEventListener('paste', paste)
@@ -54,6 +56,9 @@ export function App() {
       document.documentElement.dataset.theme = theme
       document.documentElement.dataset.board = settings.board
       const frame = getCurrentWindow()
+      const style = getComputedStyle(document.documentElement)
+      const colour = (name: string) => parseInt(style.getPropertyValue(name).trim().slice(1), 16)
+      void backend.colourFrame(colour('--frame'), colour('--frame-ink')).catch(() => {})
       // The window opens hidden, so its first frame is already in the right colours.
       void frame.setTheme(settings.theme === 'system' ? null : theme).finally(() => frame.show())
     }
@@ -73,19 +78,20 @@ export function App() {
   }, [])
 
   const Current = SCREENS[screen]
-  const visit = (place: Screen) => {
-    if (place === 'game' && !useStore.getState().tree.nodes.length) useStore.getState().openTree(newTree(START_FEN))
-    else go(place)
+  // Choosing the place you are already in goes back to its front page.
+  const again = (place: Screen) => {
+    if (place === screen && (place === 'puzzles' || place === 'learn' || place === 'openings')) useStore.getState().setSession(place, null)
+    go(place)
   }
   return (
     <div className="app">
       <nav className="rail" aria-label="Main">
         <Logo className="logo" />
         {PLACES.map(([place, label, Icon]) => (
-          <button key={place} aria-current={screen === place || undefined} onClick={() => visit(place)} title={place === 'play' && aside ? 'Your game is waiting' : undefined}><Icon size={21} strokeWidth={1.8} />{label}{place === 'play' && aside && screen !== 'play' && <i className="waiting" />}</button>
+          <button key={place} aria-current={screen === place || undefined} onClick={() => again(place)} title={place === 'play' && aside ? 'Your game is waiting' : undefined}><Icon size={21} strokeWidth={1.8} /><span>{label}</span>{place === 'play' && aside && screen !== 'play' && <i className="waiting" />}</button>
         ))}
-        <button className="end" onClick={() => setSearching(true)} title="Ctrl+K"><Search size={21} strokeWidth={1.8} />Search</button>
-        <button aria-current={screen === 'settings' || undefined} onClick={() => go('settings')}><Cog size={21} strokeWidth={1.8} />Settings</button>
+        <button className="end" onClick={() => setSearching(true)} title="Ctrl+K"><Search size={21} strokeWidth={1.8} /><span>Search</span></button>
+        <button aria-current={screen === 'settings' || undefined} onClick={() => go('settings')}><Cog size={21} strokeWidth={1.8} /><span>Settings</span></button>
       </nav>
       <main className="screen" key={screen}><Current /></main>
       {searching && <Palette onClose={() => setSearching(false)} />}

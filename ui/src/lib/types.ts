@@ -142,7 +142,13 @@ export interface Practice {
   solved: number; attempted: number; streak: number; today: number
   themes: [string, number, number][]
   history: [number, number][]
+  /** How much was practised, by day. */
+  activity: [number, number][]
+  /** Puzzles missed and not solved since. */
+  waiting: number
 }
+export interface Best { mode: string; best: number; times: number; today: number }
+export interface Gap { line: string[]; san: string; games: number; name: string }
 export interface Explored { uci: string; san: string; white: number; draws: number; black: number }
 export interface MasterGame {
   id: string; winner: string | null; year: number | null

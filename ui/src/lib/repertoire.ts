@@ -31,3 +31,40 @@ export function written(line: string[]): string {
   const { tree, id } = addLine(newTree(), 0, line)
   return pathTo(tree, id).slice(1).map((i) => tree.nodes[i]!).map((n) => (n.ply % 2 ? `${(n.ply + 1) / 2}. ${n.san}` : n.san)).join(' ')
 }
+
+/** Moves written as in a book, turned into the form the library keeps. */
+export function movesOf(sans: string): string[] {
+  const { tree, id } = addLine(newTree(), 0, sans.split(' '))
+  return pathTo(tree, id).slice(1).map((i) => tree.nodes[i]!.uci)
+}
+
+const place = (fen: string) => fen.split(' ').slice(0, 4).join(' ')
+
+/** The prepared lines that would be lost by adding new ones, because they answer a position differently. */
+export function replacedBy(cards: Card[], side: Side, lines: string[][]): PreparedLine[] {
+  const answers = new Map<string, string>()
+  for (const line of lines) {
+    const { tree, id } = addLine(newTree(), 0, line)
+    for (const i of pathTo(tree, id).slice(1)) {
+      const node = tree.nodes[i]!
+      if ((node.ply % 2 === 1) === (side === 'white')) answers.set(place(tree.nodes[node.parent!]!.fen), node.uci)
+    }
+  }
+  const clash = (c: Card) => c.side === side && (answers.get(place(c.fen)) ?? c.answerUci) !== c.answerUci
+  return linesOf(cards).filter((l) => l.side === side && l.cards.some(clash))
+}
+
+/** Lines to go through today: enough of them to meet every position that is due, most urgent first. */
+export function dueLines(cards: Card[], today: number): PreparedLine[] {
+  const open = new Set(cards.filter((c) => c.schedule.dueDay <= today).map((c) => c.id))
+  const lines = linesOf(cards)
+  const chosen: PreparedLine[] = []
+  while (open.size) {
+    const due = (l: PreparedLine) => l.cards.filter((c) => open.has(c.id)).length
+    const best = lines.reduce((a, b) => (due(b) > due(a) ? b : a))
+    if (!due(best)) break
+    for (const c of best.cards) open.delete(c.id)
+    chosen.push(best)
+  }
+  return chosen
+}

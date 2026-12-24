@@ -1,15 +1,18 @@
 import { readFileSync } from 'node:fs'
-import { beforeAll, describe, expect, test } from 'vitest'
-import { linesOf, written } from './repertoire'
+import { describe, expect, test } from 'vitest'
+import { dueLines, linesOf, movesOf, replacedBy, written } from './repertoire'
 import { loadRulesFromBytes } from './rules'
+import { addLine, newTree } from './tree'
 import type { Card, Side } from './types'
 
-beforeAll(() => {
-  loadRulesFromBytes(readFileSync(new URL('../wasm/chess_wasm_bg.wasm', import.meta.url)))
-})
+// Before anything else: the cards below are built with the rules.
+loadRulesFromBytes(readFileSync(new URL('../wasm/chess_wasm_bg.wasm', import.meta.url)))
 
-const card = (id: number, side: Side, line: string, answerUci: string, note = 'Line') =>
-  ({ id, side, line: line ? line.split(' ') : [], answerUci, note }) as Card
+const card = (id: number, side: Side, line: string, answerUci: string, note = 'Line') => {
+  const moves = line ? line.split(' ') : []
+  const { tree, id: end } = addLine(newTree(), 0, moves)
+  return { id, side, line: moves, fen: tree.nodes[end]!.fen, answerUci, note, schedule: { level: 0, dueDay: 0, lapses: 0 } } as unknown as Card
+}
 
 describe('repertoire', () => {
   // 1. e4, then against 1... c5 the Open Sicilian, and against 1... e5 the Italian.
@@ -43,4 +46,24 @@ describe('repertoire', () => {
   test('lines are written with move numbers', () => {
     expect(written(['e2e4', 'c7c5', 'g1f3'])).toBe('1. e4 c5 2. Nf3')
   })
+})
+
+test('a new repertoire says which prepared lines it would replace', () => {
+  const cards = [card(1, 'white', '', 'd2d4'), card(2, 'white', 'd2d4 d7d5', 'c1f4'), card(3, 'black', 'e2e4', 'c7c6')]
+  const kept = movesOf('d4 d5 Bf4 c5 e3')
+  expect(replacedBy(cards, 'white', [kept])).toEqual([])
+  expect(replacedBy(cards, 'white', [movesOf('d4 d5 c4')]).map((l) => l.moves.join(' '))).toEqual(['d2d4 d7d5 c1f4'])
+  expect(replacedBy(cards, 'white', [movesOf('e4')])).toHaveLength(1)
+  expect(replacedBy(cards, 'black', [movesOf('d4 d5')])).toEqual([])
+})
+
+test('a session goes through as few lines as cover what is due', () => {
+  const due = (c: Card, day: number): Card => ({ ...c, schedule: { ...c.schedule, dueDay: day } })
+  const cards = [
+    due(card(1, 'white', '', 'e2e4'), 5), due(card(2, 'white', 'e2e4 e7e5', 'g1f3'), 5), due(card(3, 'white', 'e2e4 c7c5', 'c2c3'), 5), due(card(4, 'white', 'e2e4 e7e6', 'd2d4'), 99),
+  ]
+  const lines = dueLines(cards, 10)
+  expect(lines).toHaveLength(2)
+  expect(lines.map((l) => l.moves[1]).sort()).toEqual(['c7c5', 'e7e5'])
+  expect(dueLines(cards, 1)).toEqual([])
 })

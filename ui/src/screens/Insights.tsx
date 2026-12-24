@@ -16,7 +16,7 @@ const played = (t: Tally) => t.wins + t.draws + t.losses
 const points = (t: Tally) => (played(t) ? Math.round(((t.wins + t.draws / 2) / played(t)) * 100) : null)
 
 export function Insights() {
-  const { tell, go, openGame, setPractice, libraryVersion } = useStore()
+  const { tell, go, openGame, practise, libraryVersion } = useStore()
   const [data, setData] = useState<Data | null>(null)
   const [practice, setTraining] = useState<Practice | null>(null)
   useEffect(() => {
@@ -75,7 +75,7 @@ export function Insights() {
                 <div key={id}><span>{WEAK[id] ?? id}</span><i className="track"><i style={{ width: `${(n / data.weaknesses[0]![1]) * 100}%` }} /></i><span>{n}</span></div>
               ))}
             </div>
-            <button className="btn" style={{ marginTop: 14 }} onClick={() => { setPractice({ kind: 'cards', cards: 'mistake' }); go('train') }}>Practise your mistakes</button>
+            <button className="btn" style={{ marginTop: 14 }} onClick={() => { practise('puzzles', { kind: 'mistakes' }) }}>Practise your mistakes</button>
           </section>
         )}
       </div>

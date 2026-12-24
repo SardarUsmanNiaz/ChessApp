@@ -1,18 +1,27 @@
-/* Baize, ivory and boxwood: the materials of a chess set. */
-:root {
-  --felt-0: #0f1a18;
-  --felt-1: #14211f;
-  --felt-2: #1a2a27;
-  --felt-3: #223632;
+/* Baize for the frame, ivory for the ink on it, boxwood for the thing that matters now. */
+:root, :root[data-theme='dark'] {
+  --frame: #0b1513;
+  --frame-ink: #f0eadb;
+  --frame-ink-2: #9db0a7;
+  --frame-hover: #14231f;
+  --frame-on: #20362f;
+  --page: #14211f;
+  --card: #1b2c28;
+  --raise: #263d37;
+  --well: #0f1a18;
   --line: #2f4741;
   --ink: #f0eadb;
-  --ink-2: #aebbb2;
-  --ink-3: #7f9389;
-  --accent: #e2b974;
-  --accent-ink: #e2b974;
-  --on-accent: #24190a;
-  --shade: rgb(4 10 9 / 55%);
-  --lift: 0 18px 50px rgb(4 10 9 / 45%);
+  --ink-2: #b1beb5;
+  --ink-3: #879b91;
+  --btn: #263d37;
+  --btn-edge: transparent;
+  --main: #e2b974;
+  --on-main: #24190a;
+  --mark: #e2b974;
+  --baize: #1f4038;
+  --shade: rgb(4 10 9 / 62%);
+  --edge: 0 0 0 1px rgb(255 255 255 / 3%);
+  --lift: 0 18px 50px rgb(4 10 9 / 50%);
   --ivory-side: #ece4d0;
   --ebony-side: #0b1211;
   --good: #7fc58a;
@@ -20,24 +29,39 @@
   color-scheme: dark;
 }
 :root[data-theme='light'] {
-  --felt-0: #cfdbd5;
-  --felt-1: #dfe8e3;
-  --felt-2: #f1f5f2;
-  --felt-3: #ffffff;
-  --line: #bccbc4;
-  --ink: #142d28;
-  --ink-2: #46615a;
-  --ink-3: #617a72;
-  --accent-ink: #80520f;
-  --shade: rgb(20 45 40 / 35%);
-  --lift: 0 18px 50px rgb(20 45 40 / 18%);
+  --frame: #17362f;
+  --frame-ink: #f5efdf;
+  --frame-ink-2: #adc4bb;
+  --frame-hover: #20443b;
+  --frame-on: #2c574c;
+  --page: #edf2ed;
+  --card: #ffffff;
+  --raise: #e6ede8;
+  --well: #dce5df;
+  --line: #d0dbd4;
+  --ink: #10251f;
+  --ink-2: #465d56;
+  --ink-3: #5b726a;
+  --btn: #ffffff;
+  --btn-edge: #bfcdc5;
+  --main: #1d5a4a;
+  --on-main: #ffffff;
+  --mark: #1d5a4a;
+  --baize: #1f4a40;
+  --shade: rgb(16 37 31 / 45%);
+  --edge: 0 1px 2px rgb(16 37 31 / 7%), 0 0 0 1px rgb(16 37 31 / 6%);
+  --lift: 0 18px 50px rgb(16 37 31 / 24%);
   --ivory-side: #ffffff;
   --ebony-side: #24443d;
-  --good: #1f7a3c;
-  --bad: #b93a22;
+  --good: #1d7339;
+  --bad: #b5361f;
   color-scheme: light;
 }
 :root {
+  --boxwood: #e2b974;
+  --on-boxwood: #24190a;
+  --ivory: #f5efdf;
+  --ivory-2: #bdd0c7;
   --c-brilliant: #1fb5a8;
   --c-great: #4f8fe0;
   --c-best: #5fae57;
@@ -50,8 +74,8 @@
   --c-mistake: #ec8c3c;
   --c-blunder: #dd4b38;
   --r-s: 6px;
-  --r-m: 10px;
-  --r-l: 16px;
+  --r-m: 9px;
+  --r-l: 14px;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 [data-board='baize'] { --sq-light: #e9e2cb; --sq-dark: #5c877a; }

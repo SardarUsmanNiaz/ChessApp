@@ -1,0 +1,26 @@
+/* The right-hand side of every exercise. */
+.task { display: flex; flex-direction: column; gap: 12px; padding: 16px 20px; }
+.task > h3 { margin-top: 8px; }
+.task-top { min-height: 36px; }
+.task-title { font-size: 29px; margin-top: 8px; }
+.task-title.solved, .task-title.right { display: block; color: var(--good); } .task-title.wrong { color: var(--bad); }
+.to-move { display: flex; align-items: center; gap: 9px; font-weight: 560; }
+.found { display: grid; gap: 8px; margin-top: 6px; }
+.standing { margin-top: auto; display: grid; gap: 3px; padding-bottom: 6px; }
+.standing .number { font-size: 38px; font-weight: 640; line-height: 1.1; font-variation-settings: 'FLAR' 100; }
+.standing small { font-size: 17px; margin-left: 10px; } .up { color: var(--good); } .down { color: var(--bad); }
+.run { display: flex; gap: 4px; margin-top: 10px; min-height: 22px; }
+.run i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; font-style: normal; font-size: 12px; font-weight: 700; color: var(--card); }
+.run .yes { background: var(--good); } .run .no { background: var(--bad); }
+.dots { display: flex; gap: 5px; }
+.dots i { flex: 1; max-width: 46px; height: 7px; border-radius: 4px; background: var(--well); }
+.dots .yes { background: var(--good); } .dots .no { background: var(--bad); } .dots .seen { background: var(--ink-3); } .dots .now { background: var(--boxwood); }
+.huge { font-size: 86px; font-weight: 660; line-height: 1; font-variation-settings: 'FLAR' 100; letter-spacing: -0.03em; }
+.rush-clock { display: flex; align-items: center; gap: 9px; margin: 8px 0 2px; font-size: 26px; font-weight: 640; } .rush-clock.low { color: var(--bad); }
+.lives { display: flex; gap: 8px; margin-top: 4px; }
+.lives span { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-m); background: var(--raise); color: transparent; }
+.lives .gone { background: var(--bad); color: var(--card); animation: badge-in 0.25s var(--ease); }
+.asked { position: absolute; inset: 0; display: grid; place-items: center; font-size: clamp(90px, 20vh, 180px); font-weight: 700; font-variation-settings: 'FLAR' 100; color: #fff; text-shadow: 0 3px 18px rgb(0 0 0 / 50%); pointer-events: none; opacity: 0.94; animation: asked 0.16s var(--ease); }
+@keyframes asked { from { opacity: 0; scale: 0.9; } }
+.found-count { font-size: 17px; } .found-count strong { font-size: 24px; }
+.line-so-far { color: var(--ink-2); line-height: 1.7; user-select: text; }

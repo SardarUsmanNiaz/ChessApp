@@ -4,11 +4,12 @@ import { Board, type Arrow } from '../board/Board'
 import { backend, message } from '../lib/backend'
 import { BOTS, CLOCKS, thinkingTime, type Bot } from '../lib/bots'
 import { pack, timeUp, unpack, type MatchSetup } from '../lib/match'
-import { chess960Start, viewOf, writePgn } from '../lib/rules'
+import { chess960Start, START_FEN, viewOf, writePgn } from '../lib/rules'
 import { sounds, soundForMove } from '../lib/sound'
 import { useStore } from '../lib/store'
 import { addMove, endOf, movesTo, newTree, outcomeOf } from '../lib/tree'
 import type { GameTree, Outcome, Side } from '../lib/types'
+import { Diagram } from '../parts/Diagram'
 import { MoveList } from '../parts/MoveList'
 import { PlayerBar } from '../parts/Players'
 
@@ -23,49 +24,64 @@ const other = (side: Side): Side => (side === 'white' ? 'black' : 'white')
 export function Play() {
   // A game left unfinished is waiting here, even after the app was closed.
   const [match, setMatch] = useState<MatchSetup | null>(() => {
+    // Someone who asked to play a position should get to do that; the waiting game stays where it is.
+    if (useStore.getState().playFrom) return null
     const waiting = unpack(useStore.getState().aside)
     return waiting && { ...waiting.match, left: waiting.left }
   })
-  return match ? <Match key={match.started} match={match} onLeave={() => setMatch(null)} onAgain={() => setMatch(create(match.bot, other(match.side), match.clock, match.tree.chess960))} /> : <Setup onStart={setMatch} />
+  return match ? <Match key={match.started} match={match} onLeave={() => setMatch(null)} onAgain={() => setMatch(create(match.bot, other(match.side), match.clock, match.tree.chess960, match.tree.chess960 || match.tree.nodes[0]!.fen === START_FEN ? null : match.tree.nodes[0]!.fen))} /> : <Setup onStart={setMatch} />
 }
 
-function create(bot: Bot, side: Side, clock: MatchSetup['clock'], chess960: boolean): MatchSetup {
+function create(bot: Bot, side: Side, clock: MatchSetup['clock'], chess960: boolean, fen: string | null = null): MatchSetup {
   sounds.start()
-  const tree = chess960 ? newTree(chess960Start(Math.floor(Math.random() * 960)), true) : newTree()
+  const tree = fen ? newTree(fen, chess960) : chess960 ? newTree(chess960Start(Math.floor(Math.random() * 960)), true) : newTree()
   return { bot, side, clock, tree, started: Date.now() }
 }
 
 function Setup({ onStart }: { onStart: (m: MatchSetup) => void }) {
-  const { settings } = useStore()
+  const { settings, aside, playFrom } = useStore()
+  const [from, setFrom] = useState(playFrom)
+  useEffect(() => useStore.setState({ playFrom: null }), [])
   const nearest = BOTS.reduce((a, b) => (Math.abs(b.rating - settings.rating) < Math.abs(a.rating - settings.rating) ? b : a))
   const [bot, setBot] = useState(nearest)
-  const [side, setSide] = useState<Side | 'random'>('random')
+  const [side, setSide] = useState<Side | 'random'>(from ? (from.fen.split(' ')[1] === 'w' ? 'white' : 'black') : 'random')
   const [clock, setClock] = useState(CLOCKS[0]!)
   const [chess960, setChess960] = useState(false)
-  const begin = () => onStart(create(bot, side === 'random' ? (Math.random() < 0.5 ? 'white' : 'black') : side, clock, chess960))
+  const begin = (against = bot) => onStart(create(against, side === 'random' ? (Math.random() < 0.5 ? 'white' : 'black') : side, clock, from ? from.chess960 : chess960, from?.fen))
+  const waiting = unpack(aside)
+  const gap = bot.rating - settings.rating
   return (
-    <div className="page" style={{ gap: 26 }}>
-      <header>
-        <div><h1>Choose your opponent</h1><p>Bots up to Ingrid play like people of their rating, mistakes included, because they learned from millions of human games.</p></div>
-      </header>
-      <div className="bots">
-        {BOTS.map((b) => (
-          <button key={b.id} className="bot" aria-pressed={b.id === bot.id} onClick={() => setBot(b)} onDoubleClick={begin}>
-            <img className="face" src={`/pieces/${settings.pieces}/${b.piece}.svg`} alt="" />
-            <span className="top"><h3>{b.name}</h3><span className="quiet">{b.rating}</span></span>
-            <p>{b.about}</p>
-          </button>
-        ))}
+    <div className="page play-page">
+      <header><div><h1>Play a bot</h1><p>Up to Ingrid, they play like people of their rating, mistakes included. They learned from millions of human games.</p></div></header>
+      {waiting && (
+        <div className="callout"><p className="grow">Your game against <strong>{waiting.match.bot.name}</strong> is still waiting. Starting a new one ends it.</p>
+          <button className="btn" onClick={() => onStart({ ...waiting.match, left: waiting.left })}>Go back to it</button></div>
+      )}
+      <div className="lobby">
+        <div className="bots">
+          {BOTS.map((b) => (
+            <button key={b.id} className="bot" aria-pressed={b.id === bot.id} onClick={() => setBot(b)} onDoubleClick={() => begin(b)}>
+              <span className="face"><img src={`/pieces/${settings.pieces}/${b.piece}.svg`} alt="" /></span>
+              <strong>{b.name}</strong><small>{b.rating}</small>
+              {b === nearest && <em>Your level</em>}
+            </button>
+          ))}
+        </div>
+        <aside className="opponent">
+          <span className="face large"><img src={`/pieces/${settings.pieces}/${bot.piece}.svg`} alt="" /></span>
+          <h2>{bot.name} <span className="quiet">{bot.rating}</span></h2>
+          <p>{bot.about}</p>
+          <p className="quiet">{Math.abs(gap) < 120 ? 'An even game for you.' : gap > 0 ? (gap > 500 ? 'Far stronger than you. Use it to learn.' : 'A step up from you.') : gap < -500 ? 'You should win this comfortably.' : 'A little easier than your level.'}</p>
+          {from && <div className="from-position"><Diagram fen={from.fen} side={side === 'random' ? 'white' : side} /><span><strong>From your position</strong><button className="link" onClick={() => setFrom(null)}>Use the normal start</button></span></div>}
+          <span className="label">You play</span>
+          <div className="choice wide">{(['white', 'random', 'black'] as const).map((s) => <button key={s} aria-pressed={side === s} onClick={() => setSide(s)}>{{ white: 'White', random: 'Either', black: 'Black' }[s]}</button>)}</div>
+          <span className="label">Clock</span>
+          <div className="choice wide">{CLOCKS.map((c) => <button key={c.label} title={c.base ? `${c.base / 60} minutes, plus ${c.step} seconds a move` : undefined} aria-pressed={clock === c} onClick={() => setClock(c)}>{c.label === 'No clock' ? 'None' : c.label}</button>)}</div>
+          {!from && <><span className="label">Setup</span>
+            <div className="choice wide">{[false, true].map((v) => <button key={String(v)} aria-pressed={chess960 === v} onClick={() => setChess960(v)}>{v ? 'Chess960' : 'Standard'}</button>)}</div></>}
+          <button className="btn main big" onClick={() => begin()}>Play {bot.name}</button>
+        </aside>
       </div>
-      <div className="options">
-        <span>You play</span>
-        <div className="choice" style={{ justifySelf: 'start' }}>{(['white', 'random', 'black'] as const).map((s) => <button key={s} aria-pressed={side === s} onClick={() => setSide(s)}>{{ white: 'White', random: 'Either', black: 'Black' }[s]}</button>)}</div>
-        <span>Clock <small>Minutes + seconds a move</small></span>
-        <div className="choice" style={{ justifySelf: 'start' }}>{CLOCKS.map((c) => <button key={c.label} aria-pressed={clock === c} onClick={() => setClock(c)}>{c.label}</button>)}</div>
-        <span>Setup</span>
-        <div className="choice" style={{ justifySelf: 'start' }}>{[false, true].map((v) => <button key={String(v)} aria-pressed={chess960 === v} onClick={() => setChess960(v)}>{v ? 'Chess960' : 'Standard'}</button>)}</div>
-      </div>
-      <div><button className="btn main big" onClick={begin}>Play {bot.name}</button></div>
     </div>
   )
 }
@@ -94,6 +110,7 @@ export function Match({ match, onLeave, onAgain }: { match: MatchSetup; onLeave:
     setHint(null)
     const mine = outcome.result === (side === 'white' ? '1-0' : '0-1') || (drill?.goal === 'draw' && outcome.result === '1/2-1/2')
     ;(mine ? sounds.win : outcome.result === '1/2-1/2' ? sounds.draw : sounds.loss)()
+    if (drill && mine) backend.recordRun(`drill:${drill.id}`, 1).catch((e) => tell(message(e), true))
     if (endOf(final, 0) === 0 || drill) return
     const names = { [side]: 'You', [other(side)]: bot.name } as Record<Side, string>
     const day = new Date(match.started)
@@ -242,9 +259,9 @@ export function Match({ match, onLeave, onAgain }: { match: MatchSetup; onLeave:
             <div className="veil" onClick={() => setVeil(false)}>
               <div className="card" onClick={(e) => e.stopPropagation()}>
                 <div><h2 style={{ fontSize: 26 }}>{drill ? (passed ? 'You did it' : 'Not this time') : end.title}</h2><p className="quiet" style={{ marginTop: 4 }}>{end.reason[0]!.toUpperCase() + end.reason.slice(1)}</p></div>
-                {saved !== null && <button className="btn main big" onClick={() => void openGame(saved)}>Review game</button>}
+                {saved !== null && <button className="btn main big" onClick={() => void openGame(saved, true)}>Review game</button>}
                 <button className={drill ? 'btn main big' : 'btn'} onClick={onAgain}>{drill ? 'Start again' : `Play ${bot.name} again`}</button>
-                <button className="btn plain" onClick={onLeave}>{drill ? 'Back to training' : 'Choose another opponent'}</button>
+                <button className="btn plain" onClick={onLeave}>{drill ? 'Back to Learn' : 'Choose another opponent'}</button>
               </div>
             </div>
           )}
@@ -260,8 +277,8 @@ export function Match({ match, onLeave, onAgain }: { match: MatchSetup; onLeave:
         </div>
         <div className="panel-body"><MoveList tree={tree} at={looking} review={null} onPick={(id) => setShown(id === tip ? null : id)} /></div>
         <div className="transport">
-          {end && drill ? <><button className="btn main grow" onClick={onAgain}>Start again</button><button className="btn" onClick={onLeave}>Back to training</button></> : end ? (
-            <><button className="btn main grow" disabled={saved === null} onClick={() => saved !== null && void openGame(saved)}>Review game</button><button className="btn" onClick={onLeave}>New game</button></>
+          {end && drill ? <><button className="btn main grow" onClick={onAgain}>Start again</button><button className="btn" onClick={onLeave}>Back to Learn</button></> : end ? (
+            <><button className="btn main grow" disabled={saved === null} onClick={() => saved !== null && void openGame(saved, true)}>Review game</button><button className="btn" onClick={onLeave}>New game</button></>
           ) : (
             <>
               <button className="btn grow" disabled={!canUndo} onClick={undo}><Undo2 size={17} />Take back</button>

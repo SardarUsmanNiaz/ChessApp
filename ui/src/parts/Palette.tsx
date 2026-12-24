@@ -1,35 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { backend } from '../lib/backend'
 import { BOTS } from '../lib/bots'
-import { readPgn, viewOf } from '../lib/rules'
+import { NOT_CHESS, openCopied, openText } from '../lib/files'
 import { useStore } from '../lib/store'
-import { SKILL_GROUPS } from '../lib/themes'
-import { newTree } from '../lib/tree'
+import { LESSONS } from '../lib/lessons'
+import { MATES, SKILL_GROUPS } from '../lib/themes'
 import type { GameRow } from '../lib/types'
 
 interface Action { name: string; hint?: string; run: () => void }
-
-/** Reads whatever was pasted: a position or a whole game. */
-export function openPasted(text: string): boolean {
-  const { openTree } = useStore.getState()
-  const clean = text.trim()
-  if (/^([pnbrqkPNBRQK1-8]+\/){7}[pnbrqkPNBRQK1-8]+( [wb].*)?$/.test(clean)) {
-    // Positions copied from books and sites often leave out the last fields.
-    const given = clean.split(/\s+/)
-    const fen = ['', 'w', '-', '-', '0', '1'].map((usual, i) => given[i] ?? usual).join(' ')
-    try {
-      viewOf(fen, false)
-      openTree(newTree(fen), 0)
-      return true
-    } catch {
-      return false
-    }
-  }
-  const [trees] = readPgn(clean)
-  const tree = trees.find((t) => t.nodes.length > 1)
-  if (tree) openTree(tree, 0)
-  return Boolean(tree)
-}
 
 /** Ctrl+K: everything in the app, one search away. */
 export function Palette({ onClose }: { onClose: () => void }) {
@@ -44,27 +22,31 @@ export function Palette({ onClose }: { onClose: () => void }) {
     return () => clearTimeout(wait)
   }, [text])
   const actions = useMemo<Action[]>(() => {
-    const { go, setPractice, openTree, change, flip } = useStore.getState()
-    const train = (theme: string | null) => () => { setPractice({ kind: 'puzzles', theme }); go('train') }
+    const { go, practise, newBoard, change, flip } = useStore.getState()
+    const train = (theme: string | null) => () => practise('puzzles', { kind: 'puzzles', theme })
     return [
       { name: 'Solve puzzles', run: train(null) },
-      { name: 'Practise your mistakes', run: () => { setPractice({ kind: 'cards', cards: 'mistake' }); go('train') } },
+      { name: 'Practise your mistakes', run: () => practise('puzzles', { kind: 'mistakes' }) },
       { name: 'Play a bot', hint: `${BOTS[0]!.name} to ${BOTS.at(-1)!.name}`, run: () => go('play') },
-      { name: 'Empty board', hint: 'Analyse from the start', run: () => openTree(newTree(), 0) },
+      { name: 'New board', hint: 'Ctrl+T', run: newBoard },
+      { name: 'Paste a game or position', hint: 'Ctrl+V', run: () => void openCopied() },
+      { name: 'Puzzle rush', hint: 'Three minutes', run: () => practise('puzzles', { kind: 'rush', mode: 'rush3', started: Date.now() }) },
+      { name: 'Openings', hint: 'Your repertoire', run: () => go('openings') },
       { name: 'Games', hint: 'Sync, search, open a PGN file', run: () => go('library') },
       { name: 'Insights', run: () => go('insights') },
-      { name: 'Flip the board', hint: 'F', run: flip },
+      { name: 'Flip the board', hint: 'T', run: flip },
       { name: 'Dark theme', run: () => change({ theme: 'dark' }) },
       { name: 'Light theme', run: () => change({ theme: 'light' }) },
       { name: 'Settings', run: () => go('settings') },
       { name: 'Home', run: () => go('home') },
-      ...SKILL_GROUPS.flatMap((g) => g.skills).map((s) => ({ name: s.name, hint: 'Puzzles', run: train(s.id) })),
+      ...LESSONS.map((l) => ({ name: l.name, hint: 'Lesson', run: () => practise('learn', { kind: 'lesson', id: l.id }) })),
+      ...[...SKILL_GROUPS.flatMap((g) => g.skills), ...MATES].map((s) => ({ name: s.name, hint: 'Puzzles', run: train(s.id) })),
     ]
   }, [])
   const words = text.toLowerCase().split(/\s+/).filter(Boolean)
   const pasted = text.length > 14 && /[/.]/.test(text)
   const found: Action[] = [
-    ...(pasted ? [{ name: 'Open this position or game', run: () => { if (!openPasted(text)) store.tell('That is not a position or game that can be read.', true) } }] : []),
+    ...(pasted ? [{ name: 'Open this position or game', run: () => void openText(text).then((ok) => { if (!ok) store.tell(NOT_CHESS, true) }) }] : []),
     ...actions.filter((a) => words.every((w) => `${a.name} ${a.hint ?? ''}`.toLowerCase().includes(w))).slice(0, words.length ? 9 : 8),
     ...games.map((g) => ({ name: `${g.game.white} – ${g.game.black}`, hint: g.opening ?? 'Game', run: () => void store.openGame(g.id) })),
   ]

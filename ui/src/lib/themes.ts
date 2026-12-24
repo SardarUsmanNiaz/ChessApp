@@ -21,8 +21,6 @@ export const SKILL_GROUPS: { name: string; skills: Skill[] }[] = [
     { id: 'mateIn1', name: 'Mate in one', about: 'Train your eye until these take a second.' },
     { id: 'mateIn2', name: 'Mate in two', about: 'Start with forcing moves: every check, then every capture.' },
     { id: 'mateIn3', name: 'Mate in three', about: 'Same method, one step deeper.' },
-    { id: 'backRankMate', name: 'Back-rank mates', about: 'A king shut in by its own pawns.' },
-    { id: 'smotheredMate', name: 'Smothered mates', about: 'A knight mates a king buried among its own pieces.' },
     { id: 'doubleCheck', name: 'Double checks', about: 'Two checks at once. The king has to move.' },
     { id: 'exposedKing', name: 'Exposed kings', about: 'When the cover is gone, look for checks before anything else.' },
     { id: 'attackingF2F7', name: 'The f7 weakness', about: 'Only the king guards it at the start of the game.' },
@@ -45,5 +43,29 @@ export const SKILL_GROUPS: { name: string; skills: Skill[] }[] = [
     { id: 'queenEndgame', name: 'Queen endgames', about: 'Checks matter more than pawns.' },
   ] },
 ]
-const NAMES = new Map(SKILL_GROUPS.flatMap((g) => g.skills).map((s) => [s.id, s]))
+
+/** Checkmates worth knowing by sight. The names are the ones players use. */
+export const MATES: Skill[] = [
+  { id: 'backRankMate', name: 'Back-rank mates', about: 'A king shut in by its own pawns.' },
+  { id: 'smotheredMate', name: 'Smothered mate', about: 'A knight gives mate while the king is boxed in by its own pieces.' },
+  { id: 'operaMate', name: 'Opera mate', about: 'A rook lands on the back rank, guarded by a bishop. Morphy played it at the opera.' },
+  { id: 'pillsburysMate', name: 'Pillsbury’s mate', about: 'The rook checks along the g-file while a bishop covers the corner.' },
+  { id: 'anastasiaMate', name: 'Anastasia’s mate', about: 'A knight and a rook trap the king against the side of the board.' },
+  { id: 'arabianMate', name: 'Arabian mate', about: 'Rook next to the king, knight guarding the rook.' },
+  { id: 'bodenMate', name: 'Boden’s mate', about: 'Two bishops cross their diagonals on a castled king.' },
+  { id: 'doubleBishopMate', name: 'Two bishops', about: 'Side by side, they cover every way out.' },
+  { id: 'morphysMate', name: 'Morphy’s mate', about: 'A bishop gives check and a rook closes the next file.' },
+  { id: 'epauletteMate', name: 'Epaulette mate', about: 'The king’s own pieces stand on both shoulders and block it.' },
+  { id: 'swallowstailMate', name: 'Swallow’s tail', about: 'The queen is face to face with the king, and its own pieces block the corners.' },
+  { id: 'dovetailMate', name: 'Dovetail mate', about: 'The queen checks from a corner of the king; the two free squares are blocked.' },
+  { id: 'cornerMate', name: 'Corner mate', about: 'A rook and a knight finish a king in the corner.' },
+  { id: 'hookMate', name: 'Hook mate', about: 'Pawn guards knight, knight guards rook, rook gives mate.' },
+  { id: 'killBoxMate', name: 'Box mate', about: 'Queen and rook close a box of three by three squares around the king.' },
+  { id: 'triangleMate', name: 'Triangle mate', about: 'Queen, rook and king stand in a triangle, and there is no way out of it.' },
+  { id: 'vukovicMate', name: 'Vuković’s mate', about: 'Rook and knight work together, with a third piece guarding the rook.' },
+  { id: 'blindSwineMate', name: 'Two rooks on the seventh', about: 'The rooks eat everything in front of the king, then the king.' },
+  { id: 'balestraMate', name: 'Balestra’s mate', about: 'A bishop gives check while the queen covers the way out.' },
+]
+export const ALL_SKILLS = [...SKILL_GROUPS.flatMap((g) => g.skills), ...MATES]
+const NAMES = new Map(ALL_SKILLS.map((s) => [s.id, s]))
 export const skill = (id: string) => NAMES.get(id)

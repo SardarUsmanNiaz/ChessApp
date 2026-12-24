@@ -8,7 +8,7 @@ export type PuzzleState = 'watch' | 'yours' | 'wrong' | 'solved' | 'shown'
  * Plays through a puzzle whose first move is the opponent's. `onResult` fires once: with
  * false at the first wrong move or any help, or with true when solved without either.
  */
-export function usePuzzle(start: string, moves: string[], onResult: (solved: boolean) => void) {
+export function usePuzzle(start: string, moves: string[], onResult: (solved: boolean) => void, quick = false) {
   const [line, setLine] = useState(moves)
   const [played, setPlayed] = useState(0)
   const [wrong, setWrong] = useState(false)
@@ -38,7 +38,7 @@ export function usePuzzle(start: string, moves: string[], onResult: (solved: boo
 
   useEffect(() => {
     if (over || (!theirs && !showing)) return
-    const timer = setTimeout(advance, played === 0 ? 650 : showing ? 750 : 380)
+    const timer = setTimeout(advance, played === 0 ? (quick ? 260 : 650) : showing ? 750 : quick ? 200 : 380)
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [played, showing])

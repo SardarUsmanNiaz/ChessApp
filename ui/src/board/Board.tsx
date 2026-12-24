@@ -3,6 +3,7 @@ import { CLASSES } from '../lib/classes'
 import { sounds } from '../lib/sound'
 import type { MoveClass, MoveInfo, Side } from '../lib/types'
 import { reconcile, type Piece } from './pieces'
+import { arrowPoints, DARK, FILES, placeOf } from './shapes'
 import { matchTyped } from './typing'
 
 export interface Arrow { from: string; to: string; tone: 'best' | 'played' | 'threat' | 'user' }
@@ -20,14 +21,14 @@ interface Props {
   pieceSet: string
   coordinates: boolean
   onMove: (uci: string) => void
+  /** For exercises that ask for a square instead of a move. */
+  onSquare?: (square: string) => void
 }
 
-const FILES = 'abcdefgh'
 const GLIDE = 170
-const DARK = Array.from({ length: 64 }, (_, i) => [i % 8, i >> 3] as const).filter(([x, y]) => (x + y) % 2).map(([x, y]) => `M${x} ${y}h1v1h-1z`).join('')
 
 export function Board(props: Props) {
-  const { fen, orientation, moves, movable, lastMove, check, arrows = [], badge, pieceSet, coordinates, onMove } = props
+  const { fen, orientation, moves, movable, lastMove, check, arrows = [], badge, pieceSet, coordinates, onMove, onSquare } = props
   const board = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState(0)
@@ -65,11 +66,7 @@ export function Board(props: Props) {
   useEffect(() => { droppedAt.current = null }, [pieces])
 
   const white = orientation === 'white'
-  const place = (square: string) => {
-    const file = FILES.indexOf(square[0]!)
-    const rank = Number(square[1]) - 1
-    return { x: white ? file : 7 - file, y: white ? 7 - rank : rank }
-  }
+  const place = (square: string) => placeOf(square, white)
   const squareAt = (clientX: number, clientY: number) => {
     const box = board.current!.getBoundingClientRect()
     const x = Math.floor(((clientX - box.left) / box.width) * 8)
@@ -104,6 +101,7 @@ export function Board(props: Props) {
       return
     }
     if (e.button !== 0) return
+    if (onSquare) return onSquare(square)
     setDrawn([])
     if (selected && selected !== square && canMove && attempt(selected, square)) {
       setSelected(null)
@@ -177,16 +175,7 @@ export function Board(props: Props) {
   const line = ({ from, to, tone }: Arrow) => {
     const [a, b] = [place(from), place(to)]
     if (from === to) return <circle key={from + tone} className={`ring ${tone}`} cx={a.x + 0.5} cy={a.y + 0.5} r={0.44} />
-    const length = Math.hypot(b.x - a.x, b.y - a.y)
-    const [dx, dy] = [(b.x - a.x) / length, (b.y - a.y) / length]
-    const tip = { x: b.x + 0.5 - dx * 0.12, y: b.y + 0.5 - dy * 0.12 }
-    const head = Math.min(0.42, length * 0.36)
-    const neck = { x: tip.x - dx * head, y: tip.y - dy * head }
-    const tail = Math.min(0.3, length * 0.15)
-    const points = [[a.x + 0.5 + dx * tail, a.y + 0.5 + dy * tail, 0.09], [neck.x, neck.y, 0.09], [neck.x, neck.y, 0.24]] as const
-    const left = points.map(([x, y, w]) => `${x - dy * w},${y + dx * w}`)
-    const right = points.map(([x, y, w]) => `${x + dy * w},${y - dx * w}`).reverse()
-    return <polygon key={from + to + tone} className={`arrow ${tone}`} points={[...left, `${tip.x},${tip.y}`, ...right].join(' ')} />
+    return <polygon key={from + to + tone} className={`arrow ${tone}`} points={arrowPoints(a, b)} />
   }
   const ranks = white ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8]
   const files = white ? [...FILES] : [...FILES].reverse()
@@ -217,7 +206,7 @@ export function Board(props: Props) {
     <div className="board-frame" ref={frame}>
       <div
         ref={board}
-        className={`board ${canMove ? 'live' : ''}`}
+        className={`board ${canMove ? 'live' : ''} ${onSquare ? 'asking' : ''}`}
         style={{ width: size, height: size }}
         onPointerDown={down}
         onPointerMove={move}
