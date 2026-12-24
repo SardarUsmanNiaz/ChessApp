@@ -89,6 +89,10 @@ impl Position {
         self.board.side_to_move()
     }
 
+    pub fn in_check(&self) -> bool {
+        !self.board.checkers().is_empty()
+    }
+
     /// Half-moves since the start of a normal game: 0 with White to play move 1.
     pub fn ply(&self) -> u32 {
         let full = u32::from(self.board.fullmove_number()).max(1);

@@ -1,0 +1,237 @@
+import { Flag, Lightbulb, Undo2 } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Board, type Arrow } from '../board/Board'
+import { backend, message } from '../lib/backend'
+import { BOTS, CLOCKS, thinkingTime, type Bot } from '../lib/bots'
+import { chess960Start, viewOf, writePgn } from '../lib/rules'
+import { sounds, soundForMove } from '../lib/sound'
+import { useStore } from '../lib/store'
+import { addMove, endOf, movesTo, newTree, outcomeOf } from '../lib/tree'
+import type { GameTree, Outcome, Side } from '../lib/types'
+import { MoveList } from '../parts/MoveList'
+import { PlayerBar } from '../parts/Players'
+
+interface Match { bot: Bot; side: Side; tree: GameTree; clock: (typeof CLOCKS)[number]; started: number }
+interface End { result: string; title: string; reason: string }
+
+const REASONS: Record<Outcome, string> = {
+  whiteMates: 'by checkmate', blackMates: 'by checkmate', stalemate: 'by stalemate',
+  insufficientMaterial: 'neither side can give mate', fiftyMoves: 'by the fifty-move rule', repetition: 'by repetition',
+}
+const other = (side: Side): Side => (side === 'white' ? 'black' : 'white')
+
+export function Play() {
+  const [match, setMatch] = useState<Match | null>(null)
+  return match ? <Match key={match.started} match={match} onLeave={() => setMatch(null)} onAgain={() => setMatch(create(match.bot, other(match.side), match.clock, match.tree.chess960))} /> : <Setup onStart={setMatch} />
+}
+
+function create(bot: Bot, side: Side, clock: Match['clock'], chess960: boolean): Match {
+  sounds.start()
+  const tree = chess960 ? newTree(chess960Start(Math.floor(Math.random() * 960)), true) : newTree()
+  return { bot, side, clock, tree, started: Date.now() }
+}
+
+function Setup({ onStart }: { onStart: (m: Match) => void }) {
+  const { settings } = useStore()
+  const nearest = BOTS.reduce((a, b) => (Math.abs(b.rating - settings.rating) < Math.abs(a.rating - settings.rating) ? b : a))
+  const [bot, setBot] = useState(nearest)
+  const [side, setSide] = useState<Side | 'random'>('random')
+  const [clock, setClock] = useState(CLOCKS[0]!)
+  const [chess960, setChess960] = useState(false)
+  const begin = () => onStart(create(bot, side === 'random' ? (Math.random() < 0.5 ? 'white' : 'black') : side, clock, chess960))
+  return (
+    <div className="page" style={{ gap: 26 }}>
+      <header>
+        <div><h1>Choose your opponent</h1><p>Bots up to Ingrid play like people of their rating, mistakes included, because they learned from millions of human games.</p></div>
+      </header>
+      <div className="bots">
+        {BOTS.map((b) => (
+          <button key={b.id} className="bot" aria-pressed={b.id === bot.id} onClick={() => setBot(b)} onDoubleClick={begin}>
+            <img className="face" src={`/pieces/${settings.pieces}/${b.piece}.svg`} alt="" />
+            <span className="top"><h3>{b.name}</h3><span className="quiet">{b.rating}</span></span>
+            <p>{b.about}</p>
+          </button>
+        ))}
+      </div>
+      <div className="options">
+        <span>You play</span>
+        <div className="choice" style={{ justifySelf: 'start' }}>{(['white', 'random', 'black'] as const).map((s) => <button key={s} aria-pressed={side === s} onClick={() => setSide(s)}>{{ white: 'White', random: 'Either', black: 'Black' }[s]}</button>)}</div>
+        <span>Clock <small>Minutes + seconds a move</small></span>
+        <div className="choice" style={{ justifySelf: 'start' }}>{CLOCKS.map((c) => <button key={c.label} aria-pressed={clock === c} onClick={() => setClock(c)}>{c.label}</button>)}</div>
+        <span>Setup</span>
+        <div className="choice" style={{ justifySelf: 'start' }}>{[false, true].map((v) => <button key={String(v)} aria-pressed={chess960 === v} onClick={() => setChess960(v)}>{v ? 'Chess960' : 'Standard'}</button>)}</div>
+      </div>
+      <div><button className="btn main big" onClick={begin}>Play {bot.name}</button></div>
+    </div>
+  )
+}
+
+function Match({ match, onLeave, onAgain }: { match: Match; onLeave: () => void; onAgain: () => void }) {
+  const { bot, side, clock } = match
+  const { settings, tell, openGame } = useStore()
+  const [tree, setTree] = useState(match.tree)
+  const [shown, setShown] = useState<number | null>(null) // looking back at an earlier move
+  const [end, setEnd] = useState<End | null>(null)
+  const [saved, setSaved] = useState<number | null>(null)
+  const [hint, setHint] = useState<Arrow | null>(null)
+  const [veil, setVeil] = useState(true)
+  const [left, setLeft] = useState({ white: clock.base, black: clock.base })
+  const turnBegan = useRef(Date.now())
+  const warned = useRef(false)
+
+  const tip = endOf(tree, 0)
+  const node = tree.nodes[tip]!
+  const view = viewOf(node.fen, tree.chess960)
+  const turn: Side = view.whiteToMove ? 'white' : 'black'
+  const timed = clock.base > 0
+
+  const finish = useCallback((outcome: End, final: GameTree) => {
+    setEnd(outcome)
+    setHint(null)
+    const mine = outcome.result === (side === 'white' ? '1-0' : '0-1')
+    ;(outcome.result === '1/2-1/2' ? sounds.draw : mine ? sounds.win : sounds.loss)()
+    if (endOf(final, 0) === 0) return
+    const names = { [side]: 'You', [other(side)]: bot.name } as Record<Side, string>
+    const day = new Date(match.started)
+    const headers: [string, string][] = [
+      ['Event', 'Game against a bot'], ['Site', 'Tabiya'], ['Date', `${day.getFullYear()}.${String(day.getMonth() + 1).padStart(2, '0')}.${String(day.getDate()).padStart(2, '0')}`],
+      ['White', names.white], ['Black', names.black], ['Result', outcome.result], [side === 'white' ? 'BlackElo' : 'WhiteElo', String(bot.rating)], ...final.headers,
+    ]
+    backend.saveGame({
+      source: 'bot', externalId: String(match.started), url: null, pgn: writePgn({ ...final, headers, result: outcome.result }),
+      white: names.white, black: names.black, whiteRating: side === 'black' ? bot.rating : null, blackRating: side === 'white' ? bot.rating : null,
+      result: outcome.result, ending: outcome.reason, speed: '', timeControl: timed ? `${clock.base}+${clock.step}` : '-', rated: false, playedAt: Math.floor(match.started / 1000),
+    }, 'You').then(setSaved, (e) => tell(message(e), true))
+  }, [bot, side, clock, match.started, timed, tell])
+
+  const winFor = (winner: Side, reason: string): End => ({ result: winner === 'white' ? '1-0' : '0-1', title: winner === side ? 'You won' : `${bot.name} won`, reason })
+
+  const commit = useCallback((uci: string) => {
+    const added = addMove(tree, tip, uci)
+    if (!added) return false
+    const move = view.moves.find((m) => m.uci === uci)!
+    let next = added.tree
+    if (timed) {
+      const remaining = left[turn] - (Date.now() - turnBegan.current) / 1000 + clock.step
+      setLeft((l) => ({ ...l, [turn]: remaining }))
+      const nodes = next.nodes.slice()
+      nodes[added.id] = { ...nodes[added.id]!, clock: Math.max(0, remaining) }
+      next = { ...next, nodes }
+    }
+    turnBegan.current = Date.now()
+    soundForMove(move)
+    setTree(next)
+    setShown(null)
+    setHint(null)
+    const outcome = outcomeOf(next, added.id)
+    if (outcome === 'whiteMates' || outcome === 'blackMates') finish(winFor(outcome === 'whiteMates' ? 'white' : 'black', REASONS[outcome]), next)
+    else if (outcome) finish({ result: '1/2-1/2', title: 'Draw', reason: REASONS[outcome] }, next)
+    return true
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tree, tip, view, left, turn, timed, finish])
+
+  // The bot's turn.
+  const commitRef = useRef(commit)
+  commitRef.current = commit
+  useEffect(() => {
+    if (end || turn === side) return
+    let current = true
+    const pause = thinkingTime(view.moves.length, node.ply, timed ? left[turn] : null)
+    const setup = { fen: tree.nodes[0]!.fen, moves: movesTo(tree, tip), chess960: tree.chess960 }
+    Promise.all([backend.botMove(setup, bot.mind, settings.rating), new Promise((r) => setTimeout(r, pause))]).then(
+      ([uci]) => { if (current) commitRef.current(uci) },
+      (e) => { if (current) tell(message(e), true) },
+    )
+    return () => { current = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [node.fen, end])
+
+  // The clocks.
+  const [, redraw] = useState(0)
+  useEffect(() => {
+    if (!timed || end) return
+    const timer = setInterval(() => {
+      const remaining = left[turn] - (Date.now() - turnBegan.current) / 1000
+      if (turn === side && remaining < 20 && !warned.current) { warned.current = true; sounds.lowTime() }
+      if (remaining <= 0) {
+        setLeft((l) => ({ ...l, [turn]: 0 }))
+        finish(winFor(other(turn), 'on time'), tree)
+      }
+      redraw((n) => n + 1)
+    }, 100)
+    return () => clearInterval(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timed, end, turn, left, tree])
+  const time = (s: Side) => (timed ? Math.max(0, left[s] - (s === turn && !end ? (Date.now() - turnBegan.current) / 1000 : 0)) : null)
+
+  const undo = () => {
+    // Take back to the player's previous turn.
+    const steps = turn === side ? 2 : 1
+    let to = tip
+    for (let i = 0; i < steps && tree.nodes[to]!.parent !== null; i++) to = tree.nodes[to]!.parent!
+    const moves = movesTo(tree, to)
+    let fresh = { tree: newTree(tree.nodes[0]!.fen, tree.chess960), id: 0 }
+    for (const m of moves) fresh = addMove(fresh.tree, fresh.id, m)!
+    setTree(fresh.tree)
+    setShown(null)
+    setHint(null)
+    turnBegan.current = Date.now()
+  }
+  const askHint = async () => {
+    const setup = { fen: tree.nodes[0]!.fen, moves: movesTo(tree, tip), chess960: tree.chess960 }
+    const found = await backend.analyse(setup, { kind: 'nodes', value: 800_000 }, 1, () => {}).catch((e) => void tell(message(e), true))
+    const uci = found?.lines[0]?.pv[0]
+    if (uci) setHint({ from: uci.slice(0, 2), to: uci.slice(2, 4), tone: 'best' })
+  }
+
+  const looking = shown ?? tip
+  const seen = tree.nodes[looking]!
+  const current = looking === tip
+  const seenView = current ? view : viewOf(seen.fen, tree.chess960)
+  const canUndo = !end && movesTo(tree, tip).length >= (turn === side ? 2 : 1)
+  const last = seen.uci ? { from: seen.uci.slice(0, 2), to: seen.uci.slice(2, 4) } : null
+  const bar = (s: Side) => (
+    <PlayerBar name={s === side ? 'You' : bot.name} rating={s === side ? null : String(bot.rating)} side={s} fen={seen.fen} pieceSet={settings.pieces}
+      clock={time(s)} running={!end && s === turn} note={!end && s !== side && s === turn && !timed ? 'thinking…' : undefined} />
+  )
+  return (
+    <div className="table">
+      <div className="side-board">
+        {bar(other(side))}
+        <div className="stage" style={{ position: 'relative' }}>
+          <Board fen={seen.fen} orientation={side} moves={seenView.moves} check={seenView.check} movable={current && !end ? side : null}
+            lastMove={last} arrows={hint && current ? [hint] : []} pieceSet={settings.pieces} coordinates={settings.coordinates} onMove={commit} />
+          {end && veil && (
+            <div className="veil" onClick={() => setVeil(false)}>
+              <div className="card" onClick={(e) => e.stopPropagation()}>
+                <div><h2 style={{ fontSize: 26 }}>{end.title}</h2><p className="quiet" style={{ marginTop: 4 }}>{end.reason[0]!.toUpperCase() + end.reason.slice(1)}</p></div>
+                {saved !== null && <button className="btn main big" onClick={() => void openGame(saved)}>Review game</button>}
+                <button className="btn" onClick={onAgain}>Play {bot.name} again</button>
+                <button className="btn plain" onClick={onLeave}>Choose another opponent</button>
+              </div>
+            </div>
+          )}
+        </div>
+        {bar(side)}
+      </div>
+      <aside className="panel">
+        <div className="verdict" style={{ minHeight: 0 }}>
+          <h2>{end ? `${end.title} ${end.reason}` : `Playing ${bot.name}`}</h2>
+          <p className="quiet">{end ? 'Review the game to see where it was decided.' : bot.about}</p>
+        </div>
+        <div className="panel-body"><MoveList tree={tree} at={looking} review={null} onPick={(id) => setShown(id === tip ? null : id)} /></div>
+        <div className="transport">
+          {end ? (
+            <><button className="btn main grow" disabled={saved === null} onClick={() => saved !== null && void openGame(saved)}>Review game</button><button className="btn" onClick={onLeave}>New game</button></>
+          ) : (
+            <>
+              <button className="btn grow" disabled={!canUndo} onClick={undo}><Undo2 size={17} />Take back</button>
+              <button className="btn grow" disabled={turn !== side} onClick={() => void askHint()}><Lightbulb size={17} />Hint</button>
+              <button className="btn grow" onClick={() => finish(winFor(other(side), 'you resigned'), tree)}><Flag size={16} />Resign</button>
+            </>
+          )}
+        </div>
+      </aside>
+    </div>
+  )
+}

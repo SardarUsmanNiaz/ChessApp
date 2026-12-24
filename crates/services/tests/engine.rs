@@ -64,6 +64,18 @@ async fn endless_analysis_stops_promptly_and_the_engine_stays_usable() {
 }
 
 #[tokio::test]
+async fn a_weakened_engine_still_answers_with_a_legal_move() {
+    let mut e = Engine::start(&stockfish(), 1, 16).await.unwrap();
+    e.set_option("UCI_LimitStrength", "true").await.unwrap();
+    e.set_option("UCI_Elo", "1400").await.unwrap();
+    let setup = Setup { fen: START.into(), moves: vec!["e2e4".into()], chess960: false };
+    let uci = e.best_move(&setup, Limit::Millis(100), running()).await.unwrap();
+    assert!(setup.position().unwrap().legal_moves().iter().any(|m| m.uci == uci), "{uci}");
+    let mated = Setup { fen: "R5k1/5ppp/8/8/8/8/8/4K3 b - - 0 1".into(), ..Default::default() };
+    assert!(e.best_move(&mated, Limit::Millis(100), running()).await.is_err());
+}
+
+#[tokio::test]
 async fn a_missing_or_wrong_program_is_a_clear_error() {
     assert!(Engine::start(&PathBuf::from("no-such-engine.exe"), 1, 16).await.is_err());
 }

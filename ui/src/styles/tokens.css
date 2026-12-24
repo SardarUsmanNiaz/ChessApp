@@ -1,0 +1,61 @@
+/* Baize, ivory and boxwood: the materials of a chess set. */
+:root {
+  --felt-0: #0f1a18;
+  --felt-1: #14211f;
+  --felt-2: #1a2a27;
+  --felt-3: #223632;
+  --line: #2f4741;
+  --ink: #f0eadb;
+  --ink-2: #aebbb2;
+  --ink-3: #7f9389;
+  --accent: #e2b974;
+  --accent-ink: #e2b974;
+  --on-accent: #24190a;
+  --shade: rgb(4 10 9 / 55%);
+  --lift: 0 18px 50px rgb(4 10 9 / 45%);
+  --ivory-side: #ece4d0;
+  --ebony-side: #0b1211;
+  --good: #7fc58a;
+  --bad: #ef7a63;
+  color-scheme: dark;
+}
+:root[data-theme='light'] {
+  --felt-0: #cfdbd5;
+  --felt-1: #dfe8e3;
+  --felt-2: #f1f5f2;
+  --felt-3: #ffffff;
+  --line: #bccbc4;
+  --ink: #142d28;
+  --ink-2: #46615a;
+  --ink-3: #617a72;
+  --accent-ink: #80520f;
+  --shade: rgb(20 45 40 / 35%);
+  --lift: 0 18px 50px rgb(20 45 40 / 18%);
+  --ivory-side: #ffffff;
+  --ebony-side: #24443d;
+  --good: #1f7a3c;
+  --bad: #b93a22;
+  color-scheme: light;
+}
+:root {
+  --c-brilliant: #1fb5a8;
+  --c-great: #4f8fe0;
+  --c-best: #5fae57;
+  --c-excellent: #86ad5c;
+  --c-good: #8f9f8a;
+  --c-book: #a98458;
+  --c-forced: #8a9591;
+  --c-inaccuracy: #e8bf3f;
+  --c-miss: #e07b9d;
+  --c-mistake: #ec8c3c;
+  --c-blunder: #dd4b38;
+  --r-s: 6px;
+  --r-m: 10px;
+  --r-l: 16px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+[data-board='baize'] { --sq-light: #e9e2cb; --sq-dark: #5c877a; }
+[data-board='walnut'] { --sq-light: #ecd8b4; --sq-dark: #a57450; }
+[data-board='slate'] { --sq-light: #dfe4e8; --sq-dark: #7488a0; }
+[data-board='rosewood'] { --sq-light: #f0dcc8; --sq-dark: #9b5548; }
+[data-board='contrast'] { --sq-light: #ffffff; --sq-dark: #55605c; }

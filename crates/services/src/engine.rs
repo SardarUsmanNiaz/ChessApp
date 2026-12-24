@@ -103,6 +103,7 @@ pub struct Engine {
     chess960: bool,
     /// A search was started and its `bestmove` has not been read yet.
     searching: bool,
+    chosen: Option<String>,
 }
 
 impl Engine {
@@ -126,6 +127,7 @@ impl Engine {
             multipv: 1,
             chess960: false,
             searching: false,
+            chosen: None,
         };
         let greeting = async {
             engine.send("uci").await?;
@@ -192,6 +194,13 @@ impl Engine {
         Ok(())
     }
 
+    /// The move the engine chooses to play. At limited strength this is deliberately not
+    /// always its top line, so it is read from `bestmove`.
+    pub async fn best_move(&mut self, setup: &Setup, limit: Limit, stop: watch::Receiver<bool>) -> Result<String, String> {
+        self.analyse(setup, limit, 1, stop, |_| {}).await?;
+        self.chosen.clone().ok_or_else(|| "There are no legal moves here.".into())
+    }
+
     /// Analyses until the limit is reached or `stop` becomes true, reporting as it goes.
     pub async fn analyse(
         &mut self,
@@ -203,6 +212,7 @@ impl Engine {
     ) -> Result<Snapshot, String> {
         let position = setup.position()?;
         let choices = position.legal_moves().len();
+        self.chosen = None;
         if choices == 0 {
             return Ok(Snapshot::default());
         }
@@ -247,6 +257,7 @@ impl Engine {
             };
             if line.starts_with("bestmove") {
                 self.searching = false;
+                self.chosen = line.split_whitespace().nth(1).filter(|m| *m != "(none)").map(String::from);
                 if settled.lines.is_empty() {
                     settled.lines = current;
                 }

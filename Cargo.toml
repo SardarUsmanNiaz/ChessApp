@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/services"]
+members = ["crates/core", "crates/services", "crates/wasm", "src-tauri"]
+default-members = ["crates/core", "crates/services", "src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
@@ -15,6 +16,12 @@ tokio = { version = "1.55", features = ["macros", "process", "io-util", "rt-mult
 
 [profile.dev.package."*"]
 opt-level = 2
+
+[profile.wasm]
+inherits = "release"
+opt-level = "s"
+strip = "debuginfo"
+lto = "fat"
 
 [profile.release]
 lto = "thin"

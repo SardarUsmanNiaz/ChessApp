@@ -94,3 +94,17 @@ fn reviews_and_settings_survive_reopening() {
     drop(lib);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn imports_pgn_files_with_whatever_details_they_have() {
+    use chess_services::library::games_from_pgn;
+    let text = "[Event \"Club\"]\n[Date \"2024.02.29\"]\n[White \"Ann\"]\n[Black \"Bob\"]\n[WhiteElo \"1600\"]\n[Result \"1-0\"]\n\n1. e4 e5 1-0\n\n[White \"?\"]\n[Date \"????.??.??\"]\n\n1. d4 *\n\n[Variant \"Atomic\"]\n\n1. e4 *\n";
+    let (games, problems) = games_from_pgn(text);
+    assert_eq!((games.len(), problems.len()), (2, 1));
+    assert_eq!((games[0].white.as_str(), games[0].white_rating, games[0].black_rating, games[0].played_at), ("Ann", Some(1600), None, 1_709_164_800));
+    assert_eq!((games[1].white.as_str(), games[1].played_at, games[1].result.as_str()), ("Unknown", 0, "*"));
+    // The same file imported twice is recognised, even with different line endings.
+    let mut lib = Library::in_memory().unwrap();
+    assert_eq!(lib.add(&games, None).unwrap(), 2);
+    assert_eq!(lib.add(&games_from_pgn(&text.replace('\n', "\r\n")).0, None).unwrap(), 0);
+}

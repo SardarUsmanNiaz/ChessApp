@@ -1,6 +1,6 @@
 //! The player's games, reviews and settings, in one SQLite file.
 use crate::sync::{ImportedGame, Source};
-use chess_core::pgn::parse_game;
+use chess_core::pgn::{parse_game, split_games};
 use chess_core::{Position, openings};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
@@ -176,6 +176,11 @@ impl Library {
         self.db.query_row(&sql, [id], read_row).optional().map_err(fail)
     }
 
+    pub fn id_of(&self, source: Source, external_id: &str) -> Result<Option<i64>, String> {
+        let sql = "SELECT id FROM games WHERE source = ?1 AND external_id = ?2";
+        self.db.query_row(sql, params![source.name(), external_id], |r| r.get(0)).optional().map_err(fail)
+    }
+
     pub fn save_review(&self, id: i64, review: &str, white: Option<f64>, black: Option<f64>) -> Result<(), String> {
         let sql = "INSERT OR REPLACE INTO reviews (game_id, data, white_accuracy, black_accuracy) VALUES (?1, ?2, ?3, ?4)";
         self.db.execute(sql, params![id, review, white, black]).map(drop).map_err(fail)
@@ -242,4 +247,59 @@ fn describe(pgn: &str) -> (u32, Option<openings::Opening>) {
         positions.push(next);
     }
     (plies, openings::name_game(&positions))
+}
+
+/// Reads the games in a PGN file, with a message for each one that could not be used.
+pub fn games_from_pgn(text: &str) -> (Vec<ImportedGame>, Vec<String>) {
+    let (mut games, mut problems) = (Vec::new(), Vec::new());
+    for (i, source) in split_games(text).into_iter().enumerate() {
+        let tree = match parse_game(source) {
+            Ok(tree) => tree,
+            Err(e) => {
+                problems.push(format!("Game {}: {e}", i + 1));
+                continue;
+            }
+        };
+        let header = |name: &str| tree.header(name).map(str::trim).filter(|v| !v.is_empty() && !v.starts_with('?') && *v != "-");
+        let rating = |name: &str| header(name).and_then(|v| v.parse().ok());
+        let name = |side: &str| header(side).unwrap_or("Unknown").to_string();
+        games.push(ImportedGame {
+            source: Source::Pgn,
+            external_id: fingerprint(source),
+            url: header("Link").or(header("Site")).filter(|v| v.starts_with("https://")).map(String::from),
+            pgn: source.trim().to_string(),
+            white: name("White"),
+            black: name("Black"),
+            white_rating: rating("WhiteElo"),
+            black_rating: rating("BlackElo"),
+            result: tree.result.clone(),
+            ending: String::new(),
+            speed: String::new(),
+            time_control: header("TimeControl").unwrap_or("-").to_string(),
+            rated: false,
+            played_at: header("UTCDate").or(header("Date")).and_then(unix_day).unwrap_or(0) * 86_400,
+        });
+    }
+    (games, problems)
+}
+
+/// FNV-1a over the words of a game, so spacing and line endings do not matter.
+fn fingerprint(text: &str) -> String {
+    let bytes = text.split_whitespace().flat_map(|w| w.bytes().chain([b' ']));
+    let hash = bytes.fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+    format!("{hash:016x}")
+}
+
+/// Days since 1970 for a PGN date such as "2024.02.29"; an unknown month or day counts as the first.
+fn unix_day(date: &str) -> Option<i64> {
+    let mut parts = date.split(['.', '-', '/']).map(|p| p.parse::<i64>().ok());
+    let year = parts.next()??;
+    let month = parts.next().flatten().unwrap_or(1).clamp(1, 12);
+    let day = parts.next().flatten().unwrap_or(1).clamp(1, 31);
+    // Counts from 1 March, so leap days fall at the end of the year.
+    let (y, m) = if month > 2 { (year, month - 3) } else { (year - 1, month + 9) };
+    let era = y.div_euclid(400);
+    let year_of_era = y.rem_euclid(400);
+    let day_of_year = (153 * m + 2) / 5 + day - 1;
+    Some(era * 146_097 + year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year - 719_468)
 }
