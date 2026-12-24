@@ -13,3 +13,4 @@ Thumbs.db
 .env.*
 src-tauri/gen/
 resources/THIRD-PARTY-NOTICES.txt
+resources/runtime/

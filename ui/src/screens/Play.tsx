@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Board, type Arrow } from '../board/Board'
 import { backend, message } from '../lib/backend'
 import { BOTS, CLOCKS, thinkingTime, type Bot } from '../lib/bots'
-import type { Drill } from '../lib/drills'
+import { pack, timeUp, unpack, type MatchSetup } from '../lib/match'
 import { chess960Start, viewOf, writePgn } from '../lib/rules'
 import { sounds, soundForMove } from '../lib/sound'
 import { useStore } from '../lib/store'
@@ -12,7 +12,6 @@ import type { GameTree, Outcome, Side } from '../lib/types'
 import { MoveList } from '../parts/MoveList'
 import { PlayerBar } from '../parts/Players'
 
-export interface MatchSetup { bot: Bot; side: Side; tree: GameTree; clock: (typeof CLOCKS)[number]; started: number; drill?: Drill }
 interface End { result: string; title: string; reason: string }
 
 const REASONS: Record<Outcome, string> = {
@@ -22,7 +21,11 @@ const REASONS: Record<Outcome, string> = {
 const other = (side: Side): Side => (side === 'white' ? 'black' : 'white')
 
 export function Play() {
-  const [match, setMatch] = useState<MatchSetup | null>(null)
+  // A game left unfinished is waiting here, even after the app was closed.
+  const [match, setMatch] = useState<MatchSetup | null>(() => {
+    const waiting = unpack(useStore.getState().aside)
+    return waiting && { ...waiting.match, left: waiting.left }
+  })
   return match ? <Match key={match.started} match={match} onLeave={() => setMatch(null)} onAgain={() => setMatch(create(match.bot, other(match.side), match.clock, match.tree.chess960))} /> : <Setup onStart={setMatch} />
 }
 
@@ -69,14 +72,14 @@ function Setup({ onStart }: { onStart: (m: MatchSetup) => void }) {
 
 export function Match({ match, onLeave, onAgain }: { match: MatchSetup; onLeave: () => void; onAgain: () => void }) {
   const { bot, side, clock, drill } = match
-  const { settings, tell, openGame } = useStore()
+  const { settings, tell, openGame, setAside } = useStore()
   const [tree, setTree] = useState(match.tree)
   const [shown, setShown] = useState<number | null>(null) // looking back at an earlier move
   const [end, setEnd] = useState<End | null>(null)
   const [saved, setSaved] = useState<number | null>(null)
   const [hint, setHint] = useState<Arrow | null>(null)
   const [veil, setVeil] = useState(true)
-  const [left, setLeft] = useState({ white: clock.base, black: clock.base })
+  const [left, setLeft] = useState(match.left ?? { white: clock.base, black: clock.base })
   const turnBegan = useRef(Date.now())
   const warned = useRef(false)
 
@@ -155,7 +158,8 @@ export function Match({ match, onLeave, onAgain }: { match: MatchSetup; onLeave:
     let current = true
     const pause = drill ? 300 : thinkingTime(view.moves.length, node.ply, timed ? left[turn] : null)
     const setup = { fen: tree.nodes[0]!.fen, moves: movesTo(tree, tip), chess960: tree.chess960 }
-    Promise.all([backend.botMove(setup, bot.mind, settings.rating), new Promise((r) => setTimeout(r, pause))]).then(
+    const ask = () => backend.botMove(setup, bot.mind, settings.rating)
+    Promise.all([ask().catch(ask), new Promise((r) => setTimeout(r, pause))]).then(
       ([uci]) => { if (current) commitRef.current(uci) },
       (e) => { if (current) tell(message(e), true) },
     )
@@ -172,13 +176,28 @@ export function Match({ match, onLeave, onAgain }: { match: MatchSetup; onLeave:
       if (turn === side && remaining < 20 && !warned.current) { warned.current = true; sounds.lowTime() }
       if (remaining <= 0) {
         setLeft((l) => ({ ...l, [turn]: 0 }))
-        finish(winFor(other(turn), 'on time'), tree)
+        const winner = timeUp(node.fen, turn)
+        if (winner === 'draw') finish({ result: '1/2-1/2', title: 'Draw', reason: 'on time, but a bare king cannot win' }, tree)
+        else finish(winFor(winner, 'on time'), tree)
       }
       redraw((n) => n + 1)
     }, 100)
     return () => clearInterval(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timed, end, turn, left, tree])
+
+  // Leaving the screen or closing the app puts the game aside, with the clocks stopped.
+  const aside = () => {
+    const used = timed ? (Date.now() - turnBegan.current) / 1000 : 0
+    return end || tip === 0 ? '' : pack(match, tree, { ...left, [turn]: Math.max(1, left[turn] - used) })
+  }
+  const asideRef = useRef(aside)
+  asideRef.current = aside
+  useEffect(() => {
+    if (!drill) setAside(asideRef.current())
+  }, [tree, end, drill, setAside])
+  useEffect(() => () => { if (!drill) setAside(asideRef.current()) }, [drill, setAside])
+
   const time = (s: Side) => (timed ? Math.max(0, left[s] - (s === turn && !end ? (Date.now() - turnBegan.current) / 1000 : 0)) : null)
 
   const undo = () => {

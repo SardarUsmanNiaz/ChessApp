@@ -6,6 +6,8 @@
 .rail button:hover { color: var(--ink); background: var(--felt-2); }
 .rail button[aria-current] { color: var(--ink); background: var(--felt-3); }
 .rail button[aria-current] svg { color: var(--accent-ink); }
+.rail button { position: relative; }
+.rail .waiting { position: absolute; top: 9px; left: calc(50% + 10px); width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--felt-0); }
 .rail .end { margin-top: auto; }
 .screen { min-width: 0; min-height: 0; height: 100%; overflow: auto; }
 .page { max-width: 1040px; margin: 0 auto; padding: 44px 40px 60px; display: grid; gap: 34px; }

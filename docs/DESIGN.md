@@ -53,12 +53,25 @@ ui             React interface
 scripts        fetch and verify engine, model and data (not stored in git)
 ```
 
-## Order of work
+## Bots with honest ratings
 
-1. Foundation: core rules, PGN, engine, board, sound, design system
-2. Game Review, to flagship standard
-3. Library and sync
-4. Bots
-5. Training
-6. Insights, openings, endgames, databases
-7. Installer, updates, first-run experience
+Up to Ingrid, a bot picks among the moves Maia-2 expects from people of its rating, bent by its taste (checks, trades, opening, endgame). Maia alone hangs far too much, so a quick Stockfish look makes moves less likely the more winning chances they give away. How strict that look is sets the strength.
+
+Each bot was played against Stockfish held to a known rating with the `calibrate` example. Between 27 and 45 games each, so the margins are wide (roughly 100 to 250 points):
+
+| Bot | Label | Measured |
+|---|---|---|
+| Pip | 800 | about 790 |
+| Juniper | 1100 | about 1040 |
+| Otto | 1300 | about 1350 |
+| Marisol | 1500 | about 1490 |
+| Kenji | 1700 | between settings that measured 1630 and 1880 |
+| Ingrid | 1900 | a little below a setting that measured 2030 |
+
+Viktor and Adaeze use Stockfish's own rating limit. These are engine ratings, not Chess.com or Lichess ratings.
+
+## Not decided yet
+
+- The final name, and the licence for this code.
+- Automatic updates. They need a signing key and a place to host releases.
+- Code signing. Without a certificate, Windows warns people the first time they run the installer.

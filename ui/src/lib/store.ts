@@ -43,6 +43,8 @@ interface Store {
   tab: Tab
   /** The training in progress, kept so that leaving the screen does not lose it. */
   practice: Session | null
+  /** An unfinished game against a bot, written down by `pack`; empty when there is none. */
+  aside: string
   /** New games so far for each site being synced. */
   syncing: Partial<Record<Site, number>>
   /** Goes up whenever the library changes, so lists know to look again. */
@@ -63,6 +65,7 @@ interface Store {
   setReview: (review: Review | null) => void
   setTab: (tab: Tab) => void
   setPractice: (practice: Session | null) => void
+  setAside: (aside: string) => void
   flip: () => void
   openGame: (id: number) => Promise<void>
   openTree: (tree: GameTree, at?: number) => void
@@ -91,15 +94,16 @@ export const useStore = create<Store>((set, get) => ({
   orientation: 'white',
   tab: 'analysis',
   practice: null,
+  aside: '',
   syncing: {},
   libraryVersion: 0,
   batch: null,
 
   load: async () => {
-    const saved = await backend.setting('settings').catch(() => null)
+    const [saved, aside] = await Promise.all(['settings', 'match'].map((key) => backend.setting(key).catch(() => null)))
     const settings = { ...DEFAULTS, ...(saved ? (JSON.parse(saved) as Partial<Settings>) : {}) }
     setVolume(settings.volume)
-    set({ settings, tree: newTree() })
+    set({ settings, tree: newTree(), aside: aside ?? '' })
   },
   sync: async (site, quiet = false) => {
     const user = get().settings[site].trim()
@@ -178,6 +182,11 @@ export const useStore = create<Store>((set, get) => ({
   setReview: (review) => set({ review }),
   setTab: (tab) => set({ tab }),
   setPractice: (practice) => set({ practice }),
+  setAside: (aside) => {
+    if (aside === get().aside) return
+    set({ aside })
+    backend.setSetting('match', aside).catch((e) => get().tell(message(e), true))
+  },
   flip: () => set((s) => ({ orientation: s.orientation === 'white' ? 'black' : 'white' })),
   openGame: async (id) => {
     try {

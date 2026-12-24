@@ -30,7 +30,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost"
     }
   },
   "bundle": {
@@ -48,7 +48,11 @@
       "../resources/engine/": "engine/",
       "../resources/models/": "models/",
       "../resources/data/": "data/",
-      "../resources/THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt"
+      "../resources/THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt",
+      "../resources/runtime/msvcp140.dll": "msvcp140.dll",
+      "../resources/runtime/msvcp140_1.dll": "msvcp140_1.dll",
+      "../resources/runtime/vcruntime140.dll": "vcruntime140.dll",
+      "../resources/runtime/vcruntime140_1.dll": "vcruntime140_1.dll"
     },
     "publisher": "Tabiya",
     "category": "BoardGame",

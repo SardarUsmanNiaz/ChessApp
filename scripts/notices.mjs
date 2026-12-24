@@ -58,6 +58,7 @@ const parts = [
   ['Stockfish 19', 'The chess engine. It runs as a separate program, unmodified, under the GNU General Public License version 3.\nIts licence is in STOCKFISH-LICENCE.txt beside it. Source code: https://github.com/official-stockfish/Stockfish/tree/sf_19'],
   ['Maia-2', `The model behind the human-like bots, converted to ONNX. https://github.com/CSSLab/maia2\n\n${own('maia2.txt')}`],
   ['ONNX Runtime', `Runs the Maia-2 model. https://github.com/microsoft/onnxruntime\n\n${own('onnxruntime.txt')}`],
+  ['Microsoft Visual C++ Runtime', 'msvcp140.dll, msvcp140_1.dll, vcruntime140.dll and vcruntime140_1.dll, distributed under the Microsoft Visual Studio licence terms.'],
   ['Lichess', 'Puzzles and opening names come from the Lichess open databases, released under CC0 1.0. https://database.lichess.org'],
   ['Staunton pieces', `"Celtic" by Maurizio Monge, recoloured. https://github.com/maurimo/chess-art\n\n${own('chess-art.txt')}`],
   ['Classic pieces', 'By Colin M.L. Burnett, used under the Creative Commons Attribution-ShareAlike 3.0 licence.\nhttps://commons.wikimedia.org/wiki/Category:SVG_chess_pieces\nhttps://creativecommons.org/licenses/by-sa/3.0/'],

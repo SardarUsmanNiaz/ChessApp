@@ -29,7 +29,7 @@ const PLACES: [Screen, string, typeof House][] = [
 const SCREENS = { home: Home, play: Play, game: Game, library: Library, train: Train, insights: Insights, settings: Settings }
 
 export function App() {
-  const { screen, go, notice, settings } = useStore()
+  const { screen, go, notice, settings, aside } = useStore()
   const [searching, setSearching] = useState(false)
   useEffect(() => {
     const typing = (e: Event) => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
@@ -82,7 +82,7 @@ export function App() {
       <nav className="rail" aria-label="Main">
         <Logo className="logo" />
         {PLACES.map(([place, label, Icon]) => (
-          <button key={place} aria-current={screen === place || undefined} onClick={() => visit(place)}><Icon size={21} strokeWidth={1.8} />{label}</button>
+          <button key={place} aria-current={screen === place || undefined} onClick={() => visit(place)} title={place === 'play' && aside ? 'Your game is waiting' : undefined}><Icon size={21} strokeWidth={1.8} />{label}{place === 'play' && aside && screen !== 'play' && <i className="waiting" />}</button>
         ))}
         <button className="end" onClick={() => setSearching(true)} title="Ctrl+K"><Search size={21} strokeWidth={1.8} />Search</button>
         <button aria-current={screen === 'settings' || undefined} onClick={() => go('settings')}><Cog size={21} strokeWidth={1.8} />Settings</button>
