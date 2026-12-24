@@ -1,0 +1,257 @@
+{
+ "moves": 1880,
+ "cases": [
+  {
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "rating": 1000,
+   "opponent": 1000,
+   "top": {
+    "g1f3": 0.3309,
+    "b1c3": 0.2347,
+    "g1h3": 0.0816,
+    "b1a3": 0.0782,
+    "d2d4": 0.0631,
+    "e2e4": 0.0337
+   },
+   "whiteScore": 0.4715
+  },
+  {
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "rating": 1500,
+   "opponent": 1500,
+   "top": {
+    "g1f3": 0.3344,
+    "b1c3": 0.2407,
+    "b1a3": 0.076,
+    "d2d4": 0.0746,
+    "g1h3": 0.0523,
+    "e2e4": 0.0431
+   },
+   "whiteScore": 0.4093
+  },
+  {
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "rating": 2100,
+   "opponent": 1300,
+   "top": {
+    "g1f3": 0.5161,
+    "b1c3": 0.1694,
+    "d2d4": 0.054,
+    "e2e4": 0.0507,
+    "g1h3": 0.0505,
+    "b1a3": 0.0343
+   },
+   "whiteScore": 0.7652
+  },
+  {
+   "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+   "rating": 1000,
+   "opponent": 1000,
+   "top": {
+    "g8f6": 0.3611,
+    "b8c6": 0.2152,
+    "g8h6": 0.0783,
+    "e7e5": 0.0501,
+    "b8a6": 0.0465,
+    "d7d5": 0.043
+   },
+   "whiteScore": 0.6623
+  },
+  {
+   "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+   "rating": 1500,
+   "opponent": 1500,
+   "top": {
+    "g8f6": 0.293,
+    "b8c6": 0.2579,
+    "e7e5": 0.0701,
+    "g8h6": 0.0589,
+    "e7e6": 0.0557,
+    "d7d5": 0.0398
+   },
+   "whiteScore": 0.7141
+  },
+  {
+   "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+   "rating": 2100,
+   "opponent": 1300,
+   "top": {
+    "g8f6": 0.3581,
+    "b8c6": 0.2601,
+    "e7e5": 0.0751,
+    "g8h6": 0.0557,
+    "d7d6": 0.0384,
+    "e7e6": 0.0361
+   },
+   "whiteScore": 0.297
+  },
+  {
+   "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR b KQkq - 3 3",
+   "rating": 1000,
+   "opponent": 1000,
+   "top": {
+    "g8f6": 0.3189,
+    "g8h6": 0.2198,
+    "c6d4": 0.1041,
+    "f7f6": 0.0986,
+    "d7d6": 0.0385,
+    "f8c5": 0.0335
+   },
+   "whiteScore": 0.6841
+  },
+  {
+   "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR b KQkq - 3 3",
+   "rating": 1500,
+   "opponent": 1500,
+   "top": {
+    "g8f6": 0.6536,
+    "d8f6": 0.1162,
+    "d8e7": 0.0658,
+    "f7f6": 0.0583,
+    "g8h6": 0.0487,
+    "c6d4": 0.0216
+   },
+   "whiteScore": 0.5202
+  },
+  {
+   "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR b KQkq - 3 3",
+   "rating": 2100,
+   "opponent": 1300,
+   "top": {
+    "g8f6": 0.7358,
+    "d8f6": 0.1239,
+    "d8e7": 0.0691,
+    "g8h6": 0.0318,
+    "c6d4": 0.0134,
+    "f7f6": 0.0094
+   },
+   "whiteScore": 0.1311
+  },
+  {
+   "fen": "r3k2r/ppp2ppp/2n1bn2/2bpp3/4P3/2PP1N2/PP1NBPPP/R1BQK2R w KQkq - 0 8",
+   "rating": 1000,
+   "opponent": 1000,
+   "top": {
+    "e1g1": 0.3386,
+    "e4d5": 0.1717,
+    "b2b4": 0.1138,
+    "d3d4": 0.09,
+    "d2b3": 0.0533,
+    "h2h3": 0.0451
+   },
+   "whiteScore": 0.8341
+  },
+  {
+   "fen": "r3k2r/ppp2ppp/2n1bn2/2bpp3/4P3/2PP1N2/PP1NBPPP/R1BQK2R w KQkq - 0 8",
+   "rating": 1500,
+   "opponent": 1500,
+   "top": {
+    "e1g1": 0.3202,
+    "e4d5": 0.2175,
+    "b2b4": 0.1609,
+    "h2h3": 0.0756,
+    "d1c2": 0.0551,
+    "d2b3": 0.0376
+   },
+   "whiteScore": 0.9319
+  },
+  {
+   "fen": "r3k2r/ppp2ppp/2n1bn2/2bpp3/4P3/2PP1N2/PP1NBPPP/R1BQK2R w KQkq - 0 8",
+   "rating": 2100,
+   "opponent": 1300,
+   "top": {
+    "e1g1": 0.3397,
+    "e4d5": 0.2304,
+    "b2b4": 0.1967,
+    "d1c2": 0.0592,
+    "h2h3": 0.0459,
+    "f3g5": 0.041
+   },
+   "whiteScore": 0.9936
+  },
+  {
+   "fen": "8/P5k1/8/8/8/6K1/7p/8 b - - 0 1",
+   "rating": 1000,
+   "opponent": 1000,
+   "top": {
+    "h2h1q": 0.9924,
+    "h2h1r": 0.0019,
+    "h2h1b": 0.0018,
+    "h2h1n": 0.0018,
+    "g7f7": 0.0006,
+    "g7f6": 0.0005
+   },
+   "whiteScore": 0.2707
+  },
+  {
+   "fen": "8/P5k1/8/8/8/6K1/7p/8 b - - 0 1",
+   "rating": 1500,
+   "opponent": 1500,
+   "top": {
+    "h2h1q": 0.9955,
+    "h2h1r": 0.0018,
+    "h2h1b": 0.0014,
+    "h2h1n": 0.0008,
+    "g7f6": 0.0002,
+    "g7f7": 0.0001
+   },
+   "whiteScore": 0.169
+  },
+  {
+   "fen": "8/P5k1/8/8/8/6K1/7p/8 b - - 0 1",
+   "rating": 2100,
+   "opponent": 1300,
+   "top": {
+    "h2h1q": 0.9894,
+    "h2h1b": 0.0039,
+    "h2h1r": 0.0038,
+    "h2h1n": 0.0022,
+    "g7f6": 0.0003,
+    "g7f7": 0.0002
+   },
+   "whiteScore": 0.1412
+  },
+  {
+   "fen": "rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3",
+   "rating": 1000,
+   "opponent": 1000,
+   "top": {
+    "e5f6": 0.2463,
+    "d2d4": 0.2039,
+    "g1f3": 0.1263,
+    "f2f4": 0.1052,
+    "d1h5": 0.0785,
+    "f1b5": 0.0499
+   },
+   "whiteScore": 0.5325
+  },
+  {
+   "fen": "rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3",
+   "rating": 1500,
+   "opponent": 1500,
+   "top": {
+    "d2d4": 0.5072,
+    "e5f6": 0.1834,
+    "g1f3": 0.1468,
+    "f2f4": 0.0804,
+    "d1h5": 0.0206,
+    "d1f3": 0.0096
+   },
+   "whiteScore": 0.5727
+  },
+  {
+   "fen": "rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3",
+   "rating": 2100,
+   "opponent": 1300,
+   "top": {
+    "d2d4": 0.471,
+    "e5f6": 0.2308,
+    "g1f3": 0.1448,
+    "f2f4": 0.093,
+    "e5e6": 0.022,
+    "b1c3": 0.0065
+   },
+   "whiteScore": 0.9552
+  }
+ ]
+}
