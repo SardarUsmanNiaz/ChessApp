@@ -1,0 +1,64 @@
+# Tabiya: design and decisions
+
+*Tabiya* (working title) is the position where theory ends and your own thinking begins.
+
+**North star:** help every player understand their chess and make real progress, in an app that feels effortless, powerful and delightful. Free, Windows 10/11, offline-first.
+
+## The product
+
+Everything feeds one idea: *your own games are the curriculum.*
+
+| Area | What it does |
+|---|---|
+| **Home** | What to do next: new games to review, training due, form |
+| **Play** | Human-like bots with personalities, clocks, takebacks, hints, Chess960 |
+| **Review** | The flagship. Accuracy, move classes, key moments, explanations, retry-your-mistakes |
+| **Analysis** | Multi-line engine, variation tree, arrows, opening explorer, tablebase |
+| **Library** | Chess.com and Lichess sync, PGN import/export, search and filters |
+| **Train** | Adaptive puzzles, your own mistakes on spaced repetition, openings, endgames |
+| **Insights** | Accuracy by phase, openings, time use, recurring weaknesses |
+
+Across all of it: command palette, full keyboard control, dark and light themes, board and piece themes, designed sound, onboarding, backup and restore.
+
+## Decisions
+
+| Decision | Choice | Why | Rejected |
+|---|---|---|---|
+| Shell | Tauri 2 | Rust core, small installer, uses the WebView2 already on Windows, best typography and motion | Slint, iced, GPUI: more work for less polish. Electron: heavy, not Rust |
+| UI | React 19, TypeScript, Vite | Mature; the board is a custom imperative component, so React never sits in the animation path | chessground: GPL |
+| Rules | `cozy-chess` in our own core crate | MIT, fast, supports Chess960 | `shakmaty`, `pgn-reader`: GPL-3.0 |
+| Rules in the UI | The same core compiled to WASM | One source of truth, synchronous legal moves | A second JavaScript rules library |
+| Engine | Stockfish 19, separate UCI process | Strongest available; one binary adapts to any CPU | Linking it into the app |
+| Bots | Maia-2 through ONNX Runtime, Stockfish above its range | MIT; predicts human moves by rating | Maia-1: GPL. Maia-3: AGPL. Weakened Stockfish alone: inhuman mistakes |
+| Storage | SQLite | One local file, easy to back up | |
+| Puzzles, openings | Lichess databases | CC0 | |
+
+**Licensing:** our own code links no GPL code, so its licence stays the owner's choice. Stockfish is GPL-3.0; we ship it unmodified as a separate program with its licence and a source link.
+
+## Accuracy you can trust
+
+- **Win chance** from centipawns uses the published Lichess curve, `50 + 50 * (2 / (1 + exp(-0.00368208 * cp)) - 1)`.
+- **Move and game accuracy** implement the Lichess definition: exponential decay on win chance lost, then the mean of a volatility-weighted mean and a harmonic mean.
+- **Move classes** use win chance lost, with Chess.com's published bands: 2, 5, 10 and 20 points.
+- Forced and book moves never earn praise. Short games show no accuracy rather than a misleading one.
+- Every explanation comes from a verified engine line or a board fact checked in code. If we cannot prove a reason, we show the line and say nothing more.
+
+## Architecture
+
+```
+crates/core    pure Rust: rules, SAN, PGN tree, accuracy, classification, tactics, ratings
+crates/wasm    thin WASM bindings over core, for the UI
+src-tauri      app shell: engine processes, review queue, SQLite, sync, bots
+ui             React interface
+scripts        fetch and verify engine, model and data (not stored in git)
+```
+
+## Order of work
+
+1. Foundation: core rules, PGN, engine, board, sound, design system
+2. Game Review, to flagship standard
+3. Library and sync
+4. Bots
+5. Training
+6. Insights, openings, endgames, databases
+7. Installer, updates, first-run experience

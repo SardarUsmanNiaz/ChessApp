@@ -1,0 +1,13 @@
+node_modules/
+target/
+dist/
+ui/src/wasm/
+resources/engine/
+resources/models/
+resources/data/*.sqlite
+resources/data/*.db
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.*
