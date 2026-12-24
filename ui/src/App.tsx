@@ -64,7 +64,7 @@ export function App() {
 
   // Game files arrive by double-click in Windows, or by being dropped on the window.
   useEffect(() => {
-    void backend.openedFile().then((path) => path && openFile(path), () => {})
+    void backend.openedFile().then((path) => { if (path) void openFile(path) }, () => {})
     const opened = listen<string>('open-file', (e) => void openFile(e.payload))
     const dropped = getCurrentWebview().onDragDropEvent(({ payload }) => {
       if (payload.type === 'drop' && payload.paths[0]) void openFile(payload.paths[0])
