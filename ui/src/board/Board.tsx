@@ -3,6 +3,7 @@ import { CLASSES } from '../lib/classes'
 import { sounds } from '../lib/sound'
 import type { MoveClass, MoveInfo, Side } from '../lib/types'
 import { reconcile, type Piece } from './pieces'
+import { matchTyped } from './typing'
 
 export interface Arrow { from: string; to: string; tone: 'best' | 'played' | 'threat' | 'user' }
 
@@ -35,6 +36,7 @@ export function Board(props: Props) {
   const [hover, setHover] = useState<string | null>(null)
   const [promoting, setPromoting] = useState<MoveInfo[] | null>(null)
   const [drawn, setDrawn] = useState<Arrow[]>([])
+  const [typed, setTyped] = useState('')
   const drag = useRef<{ square: string; element: HTMLElement; wasSelected: boolean; moved: boolean; x: number; y: number } | null>(null)
   const drawing = useRef<string | null>(null)
   const droppedAt = useRef<string | null>(null)
@@ -57,6 +59,7 @@ export function Board(props: Props) {
     setSelected(null)
     setPromoting(null)
     setDrawn([])
+    setTyped('')
   }, [fen])
 
   useEffect(() => { droppedAt.current = null }, [pieces])
@@ -188,6 +191,28 @@ export function Board(props: Props) {
   const ranks = white ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8]
   const files = white ? [...FILES] : [...FILES].reverse()
 
+  // Moves can be typed, as in "Nf3" or "exd5".
+  useEffect(() => {
+    if (!canMove || promoting) return
+    const press = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.ctrlKey || e.metaKey || e.altKey) return
+      if (typed && e.key === 'Escape') return setTyped('')
+      if (typed && e.key === 'Backspace') return setTyped(typed.slice(0, -1))
+      const enter = typed && e.key === 'Enter'
+      if (!enter && !(typed ? /^[a-hknoqrx1-80=-]$/i : /^[a-hknoqr0]$/i).test(e.key)) return
+      e.preventDefault()
+      const first = matchTyped(enter ? typed : typed + e.key, moves)
+      if (first.move && (enter || !first.open)) { setTyped(''); return onMove(first.move) }
+      if (enter) return
+      if (first.open || first.move) return setTyped(typed + e.key)
+      sounds.illegal()
+      setTyped('')
+    }
+    window.addEventListener('keydown', press)
+    const forget = typed ? setTimeout(() => setTyped(''), 5000) : undefined
+    return () => { window.removeEventListener('keydown', press); clearTimeout(forget) }
+  }, [canMove, promoting, typed, moves, onMove])
+
   return (
     <div className="board-frame" ref={frame}>
       <div
@@ -232,6 +257,7 @@ export function Board(props: Props) {
             <span className={`badge c-${badge.kind}`} title={CLASSES[badge.kind].label}>{CLASSES[badge.kind].symbol}</span>
           </div>
         )}
+        {typed && <output className="typed">{typed}</output>}
         {promoting && (
           <div className="promotion" onPointerDown={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) setPromoting(null) }}>
             {['q', 'n', 'r', 'b'].map((p, i) => {

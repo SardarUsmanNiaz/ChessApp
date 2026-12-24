@@ -50,6 +50,17 @@ export function Settings() {
         <input className="field" style={{ width: 110 }} type="number" min={400} max={3000} step={50} value={settings.rating} aria-label="Your rating" onChange={(e) => change({ rating: Math.max(100, +e.target.value || 1200) })} />
       </div>
       <section>
+        <h2>Keyboard</h2>
+        <dl className="keys">
+          <dt>Nf3, exd5, O-O</dt><dd>Type a move to play it</dd>
+          <dt>Left, Right</dt><dd>Step through a game</dd>
+          <dt>Up, Down</dt><dd>Go to the start or the end</dd>
+          <dt>T</dt><dd>Turn the board</dd>
+          <dt>Ctrl+K</dt><dd>Search everything</dd>
+          <dt>Ctrl+V</dt><dd>Open a copied game or position</dd>
+        </dl>
+      </section>
+      <section>
         <h2>Your library</h2>
         <p className="quiet" style={{ margin: '4px 0 12px' }}>Games, reviews and training live on this computer. A backup holds all of it in one file.</p>
         <div className="row"><button className="btn" onClick={() => void backUp()}>Save a backup</button><button className="btn" onClick={() => void restore()}>Restore a backup</button></div>

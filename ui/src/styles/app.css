@@ -232,3 +232,6 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 18px; heigh
 .game.prepared { grid-template-columns: minmax(0, 1fr) 170px 40px; }
 .game.prepared strong { font-weight: 580; }
 .game .moves-text { white-space: normal; line-height: 1.5; margin-top: 2px; }
+.keys { display: grid; grid-template-columns: 150px 1fr; gap: 7px 16px; margin: 12px 0 0; }
+.keys dt { font-weight: 580; }
+.keys dd { margin: 0; color: var(--ink-2); }

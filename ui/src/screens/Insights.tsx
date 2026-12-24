@@ -10,6 +10,8 @@ const WEAK: Record<string, string> = {
   fork: 'Forks', pin: 'Pins', skewer: 'Skewers', discoveredAttack: 'Discovered attacks', doubleCheck: 'Double checks',
   backRankMate: 'Back-rank mates', smotheredMate: 'Smothered mates', checkmate: 'Checkmates', promotion: 'Pawn promotions',
 }
+/** Reviewed games needed before calling one phase the weakest. */
+const ENOUGH = 5
 const played = (t: Tally) => t.wins + t.draws + t.losses
 const points = (t: Tally) => (played(t) ? Math.round(((t.wins + t.draws / 2) / played(t)) * 100) : null)
 
@@ -31,7 +33,7 @@ export function Insights() {
   }
   const phases = (['Opening', 'Middlegame', 'Endgame'] as const).map((name, i) => ({ name, value: data.phases[i] ?? null }))
   const measured = phases.filter((p) => p.value !== null)
-  const worst = measured.length > 1 ? measured.reduce((a, b) => (b.value! < a.value! ? b : a)) : null
+  const worst = measured.length > 1 && data.reviewed >= ENOUGH ? measured.reduce((a, b) => (b.value! < a.value! ? b : a)) : null
   const moves = data.classes.reduce((n, [, c]) => n + c, 0)
   const counts = new Map(data.classes)
   const most = Math.max(1, ...counts.values())
@@ -39,7 +41,7 @@ export function Insights() {
     <div className="page">
       <header><div>
         <h1>{worst ? `Your ${worst.name.toLowerCase()} costs you the most` : 'Your play so far'}</h1>
-        <p>From {data.reviewed} reviewed {data.reviewed === 1 ? 'game' : 'games'} of {data.games}. {data.reviewed < 10 && 'Review more to make this reliable.'}</p>
+        <p>From {data.reviewed} reviewed {data.reviewed === 1 ? 'game' : 'games'} of {data.games}. {data.reviewed < ENOUGH ? `Review ${ENOUGH} to see which phase costs you most.` : data.reviewed < 10 && 'Review more to make this reliable.'}</p>
       </div><Batch /></header>
       <div className="figures">
         {phases.map((p) => <div key={p.name}><span className="number">{p.value === null ? '–' : `${Math.round(p.value)}%`}</span><span className="quiet">{p.name} accuracy</span></div>)}

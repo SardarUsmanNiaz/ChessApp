@@ -54,7 +54,7 @@ export function Game() {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.ctrlKey || e.metaKey) return
       const action = { ArrowLeft: 'back', ArrowRight: 'next', ArrowUp: 'first', ArrowDown: 'last' }[e.key]
       if (action) { e.preventDefault(); step(action as 'back') }
-      else if (e.key === 'f') flip()
+      else if (e.key === 't') flip()
     }
     window.addEventListener('keydown', press)
     return () => window.removeEventListener('keydown', press)
@@ -236,7 +236,7 @@ export function Game() {
           <button className="icon-btn" title="Back (Left)" onClick={() => step('back')}><ChevronLeft size={20} /></button>
           <button className="icon-btn" title="Forward (Right)" onClick={() => step('next')}><ChevronRight size={20} /></button>
           <button className="icon-btn" title="End (Down)" onClick={() => step('last')}><ChevronLast size={20} /></button>
-          <button className="icon-btn" title="Flip the board (F)" onClick={flip}><FlipVertical2 size={18} /></button>
+          <button className="icon-btn" title="Turn the board (T)" onClick={flip}><FlipVertical2 size={18} /></button>
         </div>
       </aside>
     </div>
