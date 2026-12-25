@@ -1,0 +1,16 @@
+{
+  "bundle": {
+    "resources": {
+      "../resources/engine/": null,
+      "../resources/models/": null,
+      "../resources/data/": null,
+      "../resources/engine/STOCKFISH-LICENCE.txt": "engine/STOCKFISH-LICENCE.txt",
+      "../resources/data/README.txt": "data/README.txt"
+    },
+    "windows": {
+      "nsis": {
+        "installerHooks": "installer/light.nsh"
+      }
+    }
+  }
+}

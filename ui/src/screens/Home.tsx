@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { backend, message } from '../lib/backend'
+import { printed } from '../lib/classes'
 import { change, focusOf, HABITS, improved, shareOf, weekHeadline } from '../lib/coach'
 import { LESSONS, nextLesson } from '../lib/lessons'
 import { calendar, planFor, type Task } from '../lib/plan'
@@ -98,7 +99,7 @@ function Today({ games }: { games: Row[] }) {
             <div>
               <div className="row"><Outcome row={next} /><span className="quiet">{when(next.game.playedAt)}</span></div>
               <h2>{next.accuracy ? 'Another look at' : outcomeOf(next) === 'loss' ? 'What went wrong against' : 'Your game against'} {rivalOf(next)}{next.accuracy ? '' : outcomeOf(next) === 'loss' ? '?' : ''}</h2>
-              <p className="quiet">{next.opening ?? 'Unnamed opening'}, {Math.ceil(next.plies / 2)} moves</p>
+              <p className="quiet">{printed(next.opening ?? 'Unnamed opening')}, {Math.ceil(next.plies / 2)} moves</p>
               <button className="btn main big" onClick={() => void openGame(next.id, true)}>{next.accuracy ? 'Open the review' : 'Review this game'}</button>
             </div>
           </section>

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Board, type Arrow } from '../board/Board'
 import { premoveIn, type Premove } from '../board/premoves'
 import { backend, message } from '../lib/backend'
+import { printed } from '../lib/classes'
 import { pick, recallText, remark, remembered, repliesIn, type Book, type Slip } from '../lib/book'
 import { SESSA, thinkingTime, type Bot } from '../lib/bots'
 import { against, climb, grainsOf, sessaLevel, type BotGame } from '../lib/climb'
@@ -125,7 +126,7 @@ export function Match({ match, onLeave, onAgain }: Props) {
       if (moment) return say(moment, node.ply)
       if (node.ply < NAMED || node.ply > NAMED + 6 || chat.current.kinds.includes('opening') || tree.nodes[0]!.fen !== START_FEN) return
       const name = (await backend.openings(setup).catch(() => null))?.names.findLast((n) => n)?.name
-      if (current && name) say({ kind: 'opening', opening: openingTitle(name).replaceAll("'", '’') }, node.ply)
+      if (current && name) say({ kind: 'opening', opening: printed(openingTitle(name)) }, node.ply)
     }, 380)
     return () => { current = false; clearTimeout(timer) }
     // eslint-disable-next-line react-hooks/exhaustive-deps

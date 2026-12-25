@@ -11,8 +11,8 @@ Everything feeds one idea: *your own games are the curriculum.*
 | Area | What it does |
 |---|---|
 | **Home** | What to do next: a game to review, training built around what costs you most, how the week went, a practice calendar |
-| **Play** | Human-like bots with faces and voices, a climb, an opponent at your level, clocks, takebacks, hints, warnings, Chess960 |
-| **Review** | The flagship. Accuracy, move classes, key moments, reasons that play out on the board, retry-your-mistakes |
+| **Play** | Human-like bots with faces and voices, a climb, an opponent at your level, preparation for a real one, your own openings against a bot, clocks, premoves, takebacks, hints, warnings, Chess960 |
+| **Review** | The flagship. Accuracy, move classes, key moments, reasons that play out on the board, retry-your-mistakes, a picture to share |
 | **Analysis** | A workspace of open boards. Paste, open or set up anything; multi-line engine, variations, notes, explorer, tablebase |
 | **Library** | Chess.com and Lichess sync, PGN import/export, search and filters |
 | **Puzzles** | Adaptive puzzles, themes, mate patterns, rush, missed puzzles, your own mistakes |
@@ -35,7 +35,7 @@ Across all of it: command palette, full keyboard control, dark and light themes,
 | Storage | SQLite | One local file, easy to back up | |
 | The old name | On first start the library of Tabiya, as the app was called, is copied over; the old file is only read | Nobody loses a game over a name | Keeping the old folder name for ever |
 | If the display stops | The app starts again with its boards, three times at most, then says why | WebView2 runs in its own processes, and overlays such as RivaTuner can bring them down. Seen in testing | An empty window |
-| New versions | Signed releases on GitHub. The app looks at each start, and downloads and installs only when asked | The whole installer is 160 MB, and nobody should lose a game or a connection to it. The library is copied first, and open boards come back | Silent updates; a server of our own |
+| New versions | Signed releases on GitHub. The app looks at each start, and downloads and installs only when asked | Nobody should lose a game or a connection to it. The library is copied first, and open boards come back. The engine, the model and the puzzles are nine tenths of the download and hardly ever change, so whoever has the right ones gets an installer without them | Silent updates; a server of our own; patching files in place |
 | Puzzles, openings | Lichess databases | CC0 | |
 
 **Licensing:** our own code links no GPL code, so its licence stays the owner's choice. Stockfish is GPL-3.0; we ship it unmodified as a separate program with its licence and a source link.
@@ -116,6 +116,23 @@ Viktor and Adaeze use Stockfish's own rating limit. These are engine ratings, no
 - **They do not chatter.** Nothing is said twice in a game, and small things wait until it has been quiet for six plies.
 - **The climb** is the legend: beating a bot earns 1, 2, 4 up to 256 grains. It counts only without help, which means hints, moves taken back and warnings that were heeded. Everything is worked out from the games in the library, so there is nothing to lose or to keep in step.
 - **"Are you sure?"** comes when a move throws away 20 points of winning chance, about a piece in an even game. The engine judges the position while the player thinks, so the answer takes about a tenth of a second. The clocks stand still while the question is open.
+
+## Preparing for a real opponent
+
+- **Only what anyone can see.** Up to 300 public games of a Chess.com or Lichess account, kept in a library of their own (`scout.rs`), so they never mix with the player's games or count in the insights. They can be removed on the same page.
+- **Numbers before words.** Every opening line shows how often it was played and how it went. Nothing is called a weakness on fewer games than would make it one, and their kinds of mistakes are only named after the engine has gone through some of their games.
+- **The bot is a stand-in, not an imitation.** It plays the moves they played, as often as they played them. Where their games end it says so and goes on like any player of that rating. It never gets lines to say in their name, only facts such as "They were here 14 times, and played this in 9."
+- **Practice stays practice.** Games against a stand-in are saved as "name (practice bot)" with the event "Opening practice", and do not change the level Sessa plays at.
+
+The same book of moves (`book.ts`) lets a bot follow the player's own repertoire. When the player leaves the line, the clock stops and the app says what was prepared. A line played through from memory counts as a review of its cards.
+
+## Premoves
+
+Only in games with a clock. While the other side thinks, a move can be made that any piece could make on an empty board, so that taking back is possible. It is played if it is legal when the time comes, and forgotten if not. A right click, Escape or another click takes it back.
+
+## A picture to share
+
+One SVG of 1600 by 900 with the player's own board and pieces, the font inside it, turned into a PNG in the app (`picture.ts`). The preview is that very file. What it says comes from the review (`share.ts`), names can be left out, and nothing is uploaded anywhere: it goes to the clipboard or into a file.
 
 ## Not decided yet
 

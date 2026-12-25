@@ -36,6 +36,8 @@ pub struct App {
     online: Online,
     /// The folder with the player's library.
     data: PathBuf,
+    /// The folder with what came with the app: the engine, the model, the puzzles.
+    resources: PathBuf,
     engine_path: PathBuf,
     maia_path: PathBuf,
     notices_path: PathBuf,
@@ -78,6 +80,7 @@ fn prepare(app: &tauri::App, elsewhere: Option<PathBuf>) -> Result<App, Box<dyn 
         update: tokio::sync::Mutex::new(None),
         stop_update: Mutex::new(watch::channel(false).0),
         updated: Mutex::new(updated),
+        resources,
         data,
     })
 }

@@ -1,5 +1,5 @@
 // What a picture of a game says: composed from the game and its review, never made up.
-import { verdictOf, winChance } from './classes'
+import { printed, verdictOf, winChance } from './classes'
 import type { Picture } from './picture'
 import { viewOf } from './rules'
 import { header, mainline } from './tree'
@@ -22,7 +22,7 @@ export function picturesOf({ tree, review, at, side, opening, names }: Shared): 
   const both = name('white') && name('black') ? `${name('white')} against ${name('black')}` : null
   const node = tree.nodes[at]!
   const move = Math.ceil(node.ply / 2)
-  const small = opening?.replaceAll("'", '’') ?? ''
+  const small = printed(opening ?? '')
   const view = viewOf(node.fen, tree.chess960)
   const pictures: Pictures = {
     position: {

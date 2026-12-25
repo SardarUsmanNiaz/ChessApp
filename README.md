@@ -63,6 +63,7 @@ Set `SESSA_DATA` to a folder to keep the library there instead of in your user p
 ```sh
 bash scripts/test.sh          # every Rust test
 npm test --prefix ui          # the interface logic
+node --test scripts/publish-files.test.mjs    # what a release consists of
 node scripts/check-lessons.mjs    # every answer in the lessons and repertoires, against Stockfish
 cargo run --release -p chess-services --example explanations -- analyse games.pgn lines.jsonl    # then: report lines.jsonl
 cargo run --release -p chess-services --example calibrate -- 45 1500:0.8:0.045:1:1.8:1:0.7@1500    # a bot's real strength

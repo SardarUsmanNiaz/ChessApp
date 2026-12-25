@@ -20,7 +20,7 @@
 .lives { display: flex; gap: 8px; margin-top: 4px; }
 .lives span { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-m); background: var(--raise); color: transparent; }
 .lives .gone { background: var(--bad); color: var(--card); animation: badge-in 0.25s var(--ease); }
-.asked { position: absolute; inset: 0; display: grid; place-items: center; font-size: clamp(90px, 20vh, 180px); font-weight: 700; font-variation-settings: 'FLAR' 100; color: #fff; text-shadow: 0 3px 18px rgb(0 0 0 / 50%); pointer-events: none; opacity: 0.94; animation: asked 0.16s var(--ease); }
+.asked { position: absolute; inset: 0; display: grid; place-items: center; font-size: clamp(90px, 20vh, 180px); font-weight: 700; font-variation-settings: 'FLAR' 100; color: #fff; -webkit-text-stroke: 14px rgb(16 37 31 / 82%); paint-order: stroke fill; text-shadow: 0 3px 18px rgb(0 0 0 / 40%); pointer-events: none; animation: asked 0.16s var(--ease); }
 @keyframes asked { from { opacity: 0; scale: 0.9; } }
 .found-count { font-size: 17px; } .found-count strong { font-size: 24px; }
 .line-so-far { color: var(--ink-2); line-height: 1.7; user-select: text; }

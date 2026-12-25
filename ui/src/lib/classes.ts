@@ -19,6 +19,9 @@ export const CLASS_ORDER = Object.keys(CLASSES) as MoveClass[]
 export const NOTABLE = new Set<MoveClass>(['brilliant', 'great', 'inaccuracy', 'miss', 'mistake', 'blunder'])
 export const ERRORS = new Set<MoveClass>(['inaccuracy', 'miss', 'mistake', 'blunder'])
 
+/** An opening's name as it is printed. It is stored and searched with the apostrophe people type. */
+export const printed = (name: string) => name.replaceAll("'", '’')
+
 /** What a move was, as a sentence: "Nf3 is best", "Qd2 is a mistake". */
 export function verdictOf(san: string, kind: MoveClass): string {
   const name = CLASSES[kind].label.toLowerCase()

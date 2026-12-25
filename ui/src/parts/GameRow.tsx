@@ -1,5 +1,6 @@
 import { Trash2 } from 'lucide-react'
 import { memo, useMemo } from 'react'
+import { printed } from '../lib/classes'
 import { readPgn } from '../lib/rules'
 import { useStore } from '../lib/store'
 import { endOf } from '../lib/tree'
@@ -62,7 +63,7 @@ export const GameRow = memo(function GameRow({ row, onDelete, compact = false }:
       <span className="names">{name('white')}{name('black')}</span>
       <Outcome row={row} />
       {!compact && <>
-        <span className="cut opening-name">{row.opening ?? 'Unnamed opening'}<small>{SITES[game.source]}{game.speed && `, ${game.speed}`}, {Math.ceil(row.plies / 2)} moves</small></span>
+        <span className="cut opening-name">{printed(row.opening ?? 'Unnamed opening')}<small>{SITES[game.source]}{game.speed && `, ${game.speed}`}, {Math.ceil(row.plies / 2)} moves</small></span>
         <span className="score">{accuracy ? (mine != null ? <><strong>{Math.round(mine)}%</strong><small>accuracy</small></> : <small>Reviewed</small>) : <small className="faint">Not reviewed</small>}</span>
         <small className="when">{when(game.playedAt)}</small>
         {onDelete ? <button className="icon-btn" title="Delete game" onClick={(e) => { e.stopPropagation(); onDelete() }}><Trash2 size={16} /></button> : <span />}

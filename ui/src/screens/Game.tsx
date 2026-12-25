@@ -5,7 +5,7 @@ import { Board, type Arrow } from '../board/Board'
 import { backend, message } from '../lib/backend'
 import { isBlank } from '../lib/boards'
 import { asGood } from '../lib/judge'
-import { CLASSES, CLASS_ORDER, ERRORS, scoreText, verdictOf, winChance } from '../lib/classes'
+import { CLASS_ORDER, CLASSES, ERRORS, printed, scoreText, verdictOf, winChance } from '../lib/classes'
 import { marked, timeSpent } from '../lib/coach'
 import { START_FEN, nameLine, viewOf, writePgn } from '../lib/rules'
 import { sounds, soundForMove } from '../lib/sound'
@@ -151,7 +151,7 @@ function Workspace({ onEdit }: { onEdit: (fen: string) => void }) {
 
   const learnLine = async () => {
     try {
-      const added = await backend.addLine(orientation, movesTo(tree, at), opening?.name ?? 'Your line')
+      const added = await backend.addLine(orientation, movesTo(tree, at), opening ? printed(opening.name) : 'Your line')
       tell(added ? `${added} ${added === 1 ? 'move' : 'moves'} for ${orientation === 'white' ? 'White' : 'Black'} added. Practise them under Openings.` : 'This line is already in your repertoire.')
     } catch (e) {
       tell(message(e), true)
@@ -271,7 +271,7 @@ function Workspace({ onEdit }: { onEdit: (fen: string) => void }) {
         )}
         {tab === 'analysis' && !tree.chess960 && <Tablebase fen={node.fen} onPlay={play} />}
         {!overview && opening && (
-          <div className="opening row"><span className="grow">{opening.name} <span className="faint">{opening.eco}</span></span>
+          <div className="opening row"><span className="grow">{printed(opening.name)} <span className="faint">{opening.eco}</span></span>
             {tab === 'openings' && at !== 0 && !tree.chess960 && tree.nodes[0]!.fen === START_FEN && <button className="btn small" onClick={() => void learnLine()}>Add to repertoire</button>}</div>
         )}
         {tab === 'openings' && !tree.chess960 && <Explorer fen={node.fen} onPlay={play} />}

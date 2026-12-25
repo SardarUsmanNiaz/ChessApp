@@ -1,6 +1,7 @@
 import { ArrowLeft, RotateCcw } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { backend, message } from '../lib/backend'
+import { printed } from '../lib/classes'
 import { opponentOf, written } from '../lib/repertoire'
 import { viewOf } from '../lib/rules'
 import { firstMoves, pointsText, rivalBot, speedName, tellingHabits, THEIRS, type Target } from '../lib/scout'
@@ -153,7 +154,7 @@ function Person({ target }: { target: Target }) {
       {steer && (
         <div className="hero">
           <Diagram {...endOf(steer.line)} side={opponentOf(steer.side)} />
-          <div><p>Steer for this with {colour(opponentOf(steer.side))}</p><h2>{steer.name ?? written(steer.line)}</h2>
+          <div><p>Steer for this with {colour(opponentOf(steer.side))}</p><h2>{printed(steer.name ?? written(steer.line))}</h2>
             <p>{written(steer.line)}</p><p>{scored(steer)}</p>
             <button className="btn main big" onClick={() => practise(opponentOf(steer.side), steer.line)}>Practise it against their bot</button></div>
         </div>
@@ -235,7 +236,7 @@ function Tree({ target: { site, name: id, speed }, name, onPractise }: { target:
       <div className="walk">
         <Diagram fen={fen} side={side} last={last} arrow={over ? { from: over.slice(0, 2), to: over.slice(2, 4) } : undefined} />
         <div>
-          <div className="walk-top"><div><strong>{opening ?? 'The start of the game'}</strong><small>{written(line) || `${all} games`}</small></div>
+          <div className="walk-top"><div><strong>{printed(opening ?? 'The start of the game')}</strong><small>{written(line) || `${all} games`}</small></div>
             <button className="icon-btn" title="Back one move" disabled={!line.length} onClick={() => setLine(line.slice(0, -1))}><ArrowLeft size={18} /></button>
             <button className="icon-btn" title="Back to the start" disabled={!line.length} onClick={() => setLine([])}><RotateCcw size={16} /></button></div>
           <p className="quiet">{moves && !moves.length ? 'None of their games went further than this.' : theirs ? `What ${name} plays here` : `What others play against ${name}`}</p>
@@ -263,7 +264,7 @@ function Spots({ title, none, spots, onPick }: { title: string; none: string; sp
     <section><h2>{title}</h2>
       {spots.length ? <div className="spots">{spots.map((s) => (
         <div key={s.side + s.line.join()}><Diagram {...endOf(s.line)} side={opponentOf(s.side)} />
-          <span><strong>{s.name ?? written(s.line)}</strong><small>With {colour(s.side)}. {written(s.line)}</small><small>{scored(s)}</small></span>
+          <span><strong>{printed(s.name ?? written(s.line))}</strong><small>With {colour(s.side)}. {written(s.line)}</small><small>{scored(s)}</small></span>
           <button className="btn" onClick={() => onPick(opponentOf(s.side), s.line)}>Practise</button></div>
       ))}</div> : <p className="quiet">{none}</p>}
     </section>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { backend, message } from '../lib/backend'
-import { CLASSES, CLASS_ORDER } from '../lib/classes'
+import { CLASS_ORDER, CLASSES, printed } from '../lib/classes'
 import { change, clockFacts, focusOf, HABITS, shareOf } from '../lib/coach'
 import { useStore } from '../lib/store'
 import type { Coach, Insights as Data, Practice, Tally } from '../lib/types'
@@ -95,7 +95,7 @@ export function Insights() {
             <thead><tr><th>Opening</th><th>You play</th><th>Games</th><th>Won</th><th>Drawn</th><th>Lost</th><th>Score</th><th>Accuracy</th></tr></thead>
             <tbody>
               {data.openings.slice(0, 14).map((o) => (
-                <tr key={o.name + o.side}><td>{o.name}</td><td>{o.side === 'white' ? 'White' : 'Black'}</td><td>{o.games}</td><td>{o.record.wins}</td><td>{o.record.draws}</td><td>{o.record.losses}</td><td>{points(o.record)}%</td><td>{o.accuracy === null ? '–' : `${Math.round(o.accuracy)}%`}</td></tr>
+                <tr key={o.name + o.side}><td>{printed(o.name)}</td><td>{o.side === 'white' ? 'White' : 'Black'}</td><td>{o.games}</td><td>{o.record.wins}</td><td>{o.record.draws}</td><td>{o.record.losses}</td><td>{points(o.record)}%</td><td>{o.accuracy === null ? '–' : `${Math.round(o.accuracy)}%`}</td></tr>
               ))}
             </tbody>
           </table>

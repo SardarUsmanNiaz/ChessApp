@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { backend } from '../lib/backend'
+import { printed } from '../lib/classes'
 import { BOTS } from '../lib/bots'
 import { NOT_CHESS, openCopied, openText } from '../lib/files'
 import { useStore } from '../lib/store'
@@ -49,7 +50,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
   const found: Action[] = [
     ...(pasted ? [{ name: 'Open this position or game', run: () => void openText(text).then((ok) => { if (!ok) store.tell(NOT_CHESS, true) }) }] : []),
     ...actions.filter((a) => words.every((w) => `${a.name} ${a.hint ?? ''}`.toLowerCase().includes(w))).slice(0, words.length ? 9 : 8),
-    ...games.map((g) => ({ name: `${g.game.white} – ${g.game.black}`, hint: g.opening ?? 'Game', run: () => void store.openGame(g.id) })),
+    ...games.map((g) => ({ name: `${g.game.white} – ${g.game.black}`, hint: printed(g.opening ?? 'Game'), run: () => void store.openGame(g.id) })),
   ]
   const chosen = Math.min(at, found.length - 1)
   useEffect(() => { list.current?.children[chosen]?.scrollIntoView({ block: 'nearest' }) }, [chosen])
