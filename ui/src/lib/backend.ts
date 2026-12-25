@@ -38,6 +38,8 @@ export const backend = {
   importPgn: (text: string, user: string | null) =>
     invoke<{ added: number; found: number; problems: string[] }>('import_pgn', { text, user }),
   readFile: (path: string) => invoke<string>('read_text_file', { path }),
+  /** Saves a finished picture, as PNG. */
+  savePicture: async (path: string, picture: Blob) => invoke<void>('save_picture', { path, data: [...new Uint8Array(await picture.arrayBuffer())] }),
   writeFile: (path: string, text: string) => invoke<void>('write_text_file', { path, text }),
   sync: (site: string, username: string, onProgress: (added: number) => void) =>
     invoke<number>('sync_games', { site, username, progress: listen(onProgress) }),

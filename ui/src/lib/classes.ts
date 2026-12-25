@@ -19,6 +19,14 @@ export const CLASS_ORDER = Object.keys(CLASSES) as MoveClass[]
 export const NOTABLE = new Set<MoveClass>(['brilliant', 'great', 'inaccuracy', 'miss', 'mistake', 'blunder'])
 export const ERRORS = new Set<MoveClass>(['inaccuracy', 'miss', 'mistake', 'blunder'])
 
+/** What a move was, as a sentence: "Nf3 is best", "Qd2 is a mistake". */
+export function verdictOf(san: string, kind: MoveClass): string {
+  const name = CLASSES[kind].label.toLowerCase()
+  const said = { best: 'best', book: 'a book move', forced: 'forced', miss: 'a missed chance' }[kind as string]
+    ?? (['excellent', 'good', 'great', 'brilliant'].includes(kind) ? name : `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`)
+  return `${san} is ${said}`
+}
+
 /** White's winning chances, 0 to 100, on the same curve the review uses. */
 export function winChance(score: Score): number {
   const cp = score.kind === 'cp' ? Math.max(-1000, Math.min(1000, score.value)) : 1000 * Math.sign(score.value)

@@ -276,6 +276,18 @@ pub fn read_text_file(path: String) -> Answer<String> {
     Ok(String::from_utf8(bytes).unwrap_or_else(|e| e.into_bytes().iter().map(|&b| b as char).collect()))
 }
 
+/// Saves a picture the interface has drawn, as PNG and nothing else.
+#[tauri::command]
+pub fn save_picture(path: String, data: Vec<u8>) -> Answer<()> {
+    if !std::path::Path::new(&path).extension().is_some_and(|e| e.eq_ignore_ascii_case("png")) {
+        return Err("Save the picture as .png.".into());
+    }
+    if !data.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Err("The picture could not be made.".into());
+    }
+    std::fs::write(&path, data).map_err(|e| format!("The picture could not be saved: {e}"))
+}
+
 #[tauri::command]
 pub fn write_text_file(path: String, text: String) -> Answer<()> {
     if !is_pgn(&path) {

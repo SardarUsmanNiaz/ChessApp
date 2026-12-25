@@ -148,6 +148,7 @@ fn main() {
             commands::import_pgn,
             commands::read_text_file,
             commands::write_text_file,
+            commands::save_picture,
             commands::sync_games,
             commands::look_up,
             commands::cancel_look_up,
@@ -194,7 +195,19 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::pgn_in;
+    use super::{commands::save_picture, pgn_in};
+
+    #[test]
+    fn only_pictures_are_saved_as_pictures() {
+        let path = |name: &str| std::env::temp_dir().join(format!("sessa-{}-{name}", std::process::id())).to_string_lossy().into_owned();
+        let png = b"\x89PNG\r\n\x1a\n and more".to_vec();
+        save_picture(path("a.png"), png.clone()).unwrap();
+        assert_eq!(std::fs::read(path("a.png")).unwrap(), png);
+        std::fs::remove_file(path("a.png")).unwrap();
+        assert!(save_picture(path("b.exe"), png).is_err());
+        assert!(save_picture(path("c.png"), b"MZ something else".to_vec()).is_err());
+        assert!(!std::path::Path::new(&path("b.exe")).exists() && !std::path::Path::new(&path("c.png")).exists());
+    }
 
     #[test]
     fn a_game_file_is_found_among_the_arguments() {

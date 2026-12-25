@@ -1,11 +1,11 @@
 import { save } from '@tauri-apps/plugin-dialog'
-import { ArrowUpToLine, BookmarkPlus, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Copy, Download, Ellipsis, FlipVertical2, Grid2x2Plus, Power, Swords, Trash2, UserSearch } from 'lucide-react'
+import { ArrowUpToLine, BookmarkPlus, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Copy, Download, Ellipsis, FlipVertical2, Grid2x2Plus, Power, Share2, Swords, Trash2, UserSearch } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Board, type Arrow } from '../board/Board'
 import { backend, message } from '../lib/backend'
 import { isBlank } from '../lib/boards'
 import { asGood } from '../lib/judge'
-import { CLASSES, CLASS_ORDER, ERRORS, scoreText, winChance } from '../lib/classes'
+import { CLASSES, CLASS_ORDER, ERRORS, scoreText, verdictOf, winChance } from '../lib/classes'
 import { marked, timeSpent } from '../lib/coach'
 import { START_FEN, nameLine, viewOf, writePgn } from '../lib/rules'
 import { sounds, soundForMove } from '../lib/sound'
@@ -22,6 +22,7 @@ import { Menu } from '../parts/Menu'
 import { MoveList } from '../parts/MoveList'
 import { clockText, PlayerBar, playerOf } from '../parts/Players'
 import { Rim } from '../parts/Rim'
+import { Share } from '../parts/Share'
 import { Tablebase } from '../parts/Tablebase'
 import { useEngine } from '../parts/useEngine'
 
@@ -49,6 +50,7 @@ function Workspace({ onEdit }: { onEdit: (fen: string) => void }) {
   const blank = isBlank({ tree, row })
   const [retry, setRetry] = useState<Retry | null>(null)
   const [theory, setTheory] = useState<Theory | null>(null)
+  const [sharing, setSharing] = useState<'game' | 'move' | 'position' | null>(null)
   const [demoed, setDemo] = useState<Demo | null>(null)
   const demo = demoed?.at === at && tab === 'review' ? demoed : null
 
@@ -165,6 +167,7 @@ function Workspace({ onEdit }: { onEdit: (fen: string) => void }) {
 
   const copy = (text: string, what: string) => void navigator.clipboard.writeText(text).then(() => tell(`${what} copied.`), () => tell('Windows did not allow copying.', true))
   const choices = [
+    { label: 'Make a picture to share', icon: <Share2 size={16} />, run: () => setSharing(review ? (reviewed ? 'move' : 'game') : 'position') },
     { label: 'Copy the position', hint: 'FEN', icon: <Copy size={16} />, run: () => copy(node.fen, 'Position') },
     { label: 'Copy the game', hint: 'PGN', icon: <Copy size={16} />, run: () => copy(writePgn(tree), 'Game') },
     { label: 'Save as a file', hint: 'PGN', icon: <Download size={16} />, run: () => void exportPgn() },
@@ -233,8 +236,8 @@ function Workspace({ onEdit }: { onEdit: (fen: string) => void }) {
                 ? <DemoCard demo={demo} onStep={demoTo} onAgain={() => setDemo({ ...demo, step: 0, running: true })} onDone={() => setDemo(null)}
                     onKeep={() => { const { from, moves } = demo; const line = addLine(tree, from, moves.map((m) => m.uci)); setDemo(null); setTree(line.tree, line.id); setTab('analysis') }} />
               : index === 0
-                ? <Overview review={review} tree={tree} row={row} onNext={() => step('next')} graph={graph} />
-                : <Verdict move={reviewed} review={review} index={index} tree={tree} at={at} onRetry={beginRetry}
+                ? <Overview review={review} tree={tree} row={row} onNext={() => step('next')} graph={graph} onShare={() => setSharing('game')} />
+                : <Verdict move={reviewed} review={review} index={index} tree={tree} at={at} onRetry={beginRetry} onShare={() => setSharing('move')}
                     time={reviewed ? timeSpent(main.slice(0, index + 1).map((id) => tree.nodes[id]!.clock), index, row?.game.timeControl || header(tree, 'TimeControl') || '') : null}
                     onShowWhy={() => demonstrate('why', at, reviewed!.explanation.line!, reviewed!.explanation.about ? `Why not ${reviewed!.san}` : `After ${reviewed!.san}`, reviewed!.explanation.text, reviewed!.explanation.marks)}
                     onShowBest={() => demonstrate('best', main[index - 1]!, (reviewed!.bestLine.length ? reviewed!.bestLine : [reviewed!.bestUci!]).slice(0, 8), `${reviewed!.bestSan} instead`, reviewed!.explanation.bestText ?? '')}
@@ -283,6 +286,7 @@ function Workspace({ onEdit }: { onEdit: (fen: string) => void }) {
           <button className="icon-btn" title="Turn the board (T)" onClick={flip}><FlipVertical2 size={18} /></button>
         </div>
       </aside>}
+      {sharing && <Share first={sharing} tree={tree} review={review} at={at} side={orientation} opening={opening?.name ?? row?.opening} onClose={() => setSharing(null)} />}
     </>
   )
 }
@@ -357,7 +361,7 @@ function StartReview({ tree, row, moves, progress, busy, onStart }: { tree: Game
   )
 }
 
-function Overview({ review, tree, row, onNext, graph }: { review: Review; tree: GameTree; row: Row | null; onNext: () => void; graph: ReactNode }) {
+function Overview({ review, tree, row, onNext, onShare, graph }: { review: Review; tree: GameTree; row: Row | null; onNext: () => void; onShare: () => void; graph: ReactNode }) {
   const count = (side: Side, kind: string) => review[side].counts.find(([c]) => c === kind)?.[1] ?? 0
   const phases = ['Opening', 'Middlegame', 'Endgame']
   const show = (v: number | null) => (v === null ? '–' : Math.round(v))
@@ -377,6 +381,7 @@ function Overview({ review, tree, row, onNext, graph }: { review: Review; tree: 
       <p className="story">{review.summary}</p>
       {facts(tree, row) && <p className="quiet pad">{facts(tree, row)}</p>}
       <div className="row wrap pad"><button className="btn main big" onClick={onNext}>Walk through the game</button>
+        <button className="btn big" title="Make a picture of this game" onClick={onShare}><Share2 size={17} />Share</button>
         {!row && <button className="btn big" title="It joins your games, with this review" onClick={() => void useStore.getState().keepGame()}><BookmarkPlus size={17} />Keep it</button>}</div>
       <table className="tally">
         <tbody>
@@ -400,8 +405,6 @@ function Overview({ review, tree, row, onNext, graph }: { review: Review; tree: 
   )
 }
 
-const article = (word: string) => (/^[aeiou]/i.test(word) ? 'an' : 'a')
-
 /** The line on the board, with its moves to step through. */
 function DemoCard({ demo, onStep, onAgain, onKeep, onDone }: { demo: Demo; onStep: (step: number) => void; onAgain: () => void; onKeep: () => void; onDone: () => void }) {
   const ply = (i: number) => { const [, turn, , , , move] = demo.fens[i]!.split(' '); return turn === 'w' ? `${move}. ` : i ? '' : `${move}... ` }
@@ -419,10 +422,10 @@ function DemoCard({ demo, onStep, onAgain, onKeep, onDone }: { demo: Demo; onSte
   )
 }
 
-function Verdict({ move, review, index, tree, at, time, onRetry, onShowWhy, onShowBest, onKey, onReturn }: {
+function Verdict({ move, review, index, tree, at, time, onRetry, onShare, onShowWhy, onShowBest, onKey, onReturn }: {
   move?: ReviewedMove; review: Review; index: number; tree: Parameters<typeof playerOf>[0]; at: number
   time: { spent: number; left: number } | null
-  onRetry: () => void; onShowWhy: () => void; onShowBest: () => void; onKey: (i: number) => void; onReturn: () => void
+  onRetry: () => void; onShare: () => void; onShowWhy: () => void; onShowBest: () => void; onKey: (i: number) => void; onReturn: () => void
 }) {
   if (!move) {
     return (
@@ -433,14 +436,11 @@ function Verdict({ move, review, index, tree, at, time, onRetry, onShowWhy, onSh
       </div>
     )
   }
-  const name = CLASSES[move.class].label.toLowerCase()
-  const title = { best: 'is best', book: 'is a book move', forced: 'is forced', miss: 'is a missed chance' }[move.class as string]
-    ?? (['excellent', 'good', 'great', 'brilliant'].includes(move.class) ? `is ${name}` : `is ${article(name)} ${name}`)
   const next = review.keyMoments.find((k) => k > index - 1)
   const bad = ERRORS.has(move.class)
   return (
     <div className="verdict">
-      <h2><span className={`badge c-${move.class}`}>{CLASSES[move.class].symbol}</span>{move.san} {title}</h2>
+      <h2><span className={`badge c-${move.class}`}>{CLASSES[move.class].symbol}</span>{verdictOf(move.san, move.class)}</h2>
       <p>{move.explanation.text}</p>
       {/* "Misses Nxe5, which wins a pawn" has said it already. */}
       {move.explanation.bestText && !(move.bestSan && move.explanation.text.includes(move.bestSan)) && <p className="quiet">{move.explanation.bestText}</p>}
@@ -450,6 +450,7 @@ function Verdict({ move, review, index, tree, at, time, onRetry, onShowWhy, onSh
         {bad && Boolean(move.explanation.line?.length) && <button className="btn" onClick={onShowWhy}>{move.explanation.about ? 'Show why' : 'Show what follows'}</button>}
         {bad && move.bestUci && <button className="btn" onClick={onShowBest}>Show {move.bestSan}</button>}
         {next !== undefined && <button className={`btn ${bad ? 'plain' : ''}`} onClick={() => onKey(next)}>Next key moment</button>}
+        {(move.class === 'brilliant' || move.class === 'great') && <button className="btn" title="Make a picture of this move" onClick={onShare}><Share2 size={16} />Share it</button>}
       </div>
     </div>
   )
