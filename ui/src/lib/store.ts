@@ -20,11 +20,15 @@ export interface Settings {
   rating: number
   /** Look for a newer version of the app when it starts. */
   updates: boolean
+  /** Bots say something now and then. */
+  talk: boolean
+  /** Ask "Are you sure?" before a big mistake against a bot. */
+  guard: boolean
 }
 
 const DEFAULTS: Settings = {
   theme: 'system', board: 'baize', pieces: 'staunton', coordinates: true, volume: 0.7,
-  reviewNodes: 700_000, engineLines: 3, chesscom: '', lichess: '', rating: 1200, updates: true,
+  reviewNodes: 700_000, engineLines: 3, chesscom: '', lichess: '', rating: 1200, updates: true, talk: true, guard: true,
 }
 
 export type Screen = 'home' | 'play' | 'game' | 'puzzles' | 'learn' | 'openings' | 'library' | 'insights' | 'settings'
@@ -85,8 +89,8 @@ interface Store {
   playPosition: (fen: string, chess960: boolean) => void
   setAside: (aside: string) => void
   flip: () => void
-  /** Opens a library game, and with `begin` reviews it straight away if that has not been done. */
-  openGame: (id: number, begin?: boolean) => Promise<void>
+  /** Opens a library game, at the given ply. With `begin` it is reviewed straight away if that has not been done. */
+  openGame: (id: number, begin?: boolean, ply?: number) => Promise<void>
   openTree: (tree: GameTree, at?: number, part?: Partial<OpenBoard>) => void
 }
 
@@ -287,7 +291,7 @@ export const useStore = create<Store>((set, get) => ({
     backend.setSetting('match', aside).catch((e) => get().tell(message(e), true))
   },
   flip: () => set((s) => ({ orientation: s.orientation === 'white' ? 'black' : 'white' })),
-  openGame: async (id, begin = false) => {
+  openGame: async (id, begin = false, ply) => {
     const open = allBoards(get()).find((b) => b.row?.id === id)
     if (open) get().showBoard(open.id)
     else {
@@ -301,6 +305,7 @@ export const useStore = create<Store>((set, get) => ({
         return get().tell(message(e), true)
       }
     }
+    if (ply !== undefined) set((s) => ({ at: mainline(s.tree)[ply] ?? s.at }))
     if (begin && !get().review) void get().startReview()
   },
   openTree: (tree, at, part) => {

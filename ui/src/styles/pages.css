@@ -114,20 +114,64 @@ section > h2 { margin-bottom: 14px; }
 
 .play-page { max-width: 1180px; }
 .lobby { display: grid; grid-template-columns: minmax(0, 1fr) 318px; gap: 26px; align-items: start; }
+.room { display: grid; gap: 18px; }
+/* The bots sit on the squares of a board. */
+.perch { position: relative; display: block; overflow: hidden; background: var(--sq-dark); }
 .bots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.bot { position: relative; display: grid; justify-items: center; gap: 0; padding: 18px 8px 14px; border-radius: var(--r-l); background: var(--card); box-shadow: var(--edge); }
+.bot { display: grid; align-content: start; overflow: hidden; border-radius: var(--r-l); background: var(--card); box-shadow: var(--edge); text-align: left; }
 .bot:hover { background: color-mix(in oklab, var(--card), var(--ink) 4%); }
 .bot[aria-pressed='true'] { box-shadow: 0 0 0 2.5px var(--mark); }
-.bot strong { margin-top: 10px; font-size: 15px; } .bot small { color: var(--ink-2); }
-.bot em { position: absolute; top: 8px; right: 8px; padding: 1px 7px; border-radius: 5px; background: var(--grain); color: var(--on-grain); font-style: normal; font-size: 11px; font-weight: 660; }
-.face { display: block; width: 92px; height: 92px; padding: 7px; border-radius: 10px; background: var(--sq-dark); }
-.bot:nth-child(even) .face { background: var(--sq-light); }
-.face img { display: block; width: 100%; }
-.opponent { position: sticky; top: 24px; display: grid; gap: 10px; padding: 20px; border-radius: var(--r-l); background: var(--card); box-shadow: var(--edge); }
-.opponent .face.large { width: 104px; height: 104px; justify-self: center; }
-.opponent h2 { text-align: center; } .opponent h2 .quiet { font-weight: 480; }
+.bot .perch { height: 124px; }
+.bots .bot:nth-child(even) .perch { background: var(--sq-light); }
+.bot .figure { display: block; height: 118px; margin: 6px auto 0; }
+.bot .who { display: grid; gap: 1px; padding: 10px 14px 12px; }
+.bot strong { font-size: 15.5px; } .bot strong small { margin-left: 3px; font-weight: 480; } .bot small { color: var(--ink-2); font-size: 13px; }
+.bot em { position: absolute; top: 8px; left: 8px; padding: 1px 8px; border-radius: 5px; background: rgb(16 37 31 / 78%); color: var(--ivory); font-style: normal; font-size: 11.5px; font-weight: 600; }
+.bot.wide { grid-template-columns: 132px minmax(0, 1fr); align-items: center; }
+.bot.wide .perch { background: var(--baize); } .bot.wide .who { gap: 3px; padding: 12px 20px; } .bot.wide strong { font-size: 18px; }
+.worth { position: absolute; top: 8px; right: 8px; display: flex; align-items: center; gap: 3px; padding: 1px 8px 1px 5px; border-radius: 5px; background: rgb(255 255 255 / 84%); color: #33463f; font-size: 12px; font-weight: 640; --grain-line: #7f8d85; } .worth svg { color: #b3beb7; }
+.worth.won { background: var(--grain); color: var(--on-grain); --grain-line: #a56d18; } .worth.won svg { color: #fff1cc; }
+.climb { display: flex; align-items: baseline; gap: 14px; margin-top: 4px; } .climb h2 { white-space: nowrap; } .climb p { color: var(--ink-2); } .climb p strong { color: var(--ink); }
+.opponent { position: sticky; top: 24px; display: grid; gap: 10px; padding: 18px; border-radius: var(--r-l); background: var(--card); box-shadow: var(--edge); }
+.opponent h2 .quiet { font-weight: 480; }
 .opponent .label { margin-top: 4px; font-weight: 600; }
-.opponent .btn.big { margin-top: 8px; }
+.opponent .btn.big { margin-top: 4px; }
+.guard { display: flex; align-items: center; gap: 9px; margin-top: 6px; }
+/* In a low window the button to begin must still be in sight. */
+@media (max-height: 800px) {
+  .play-page header p { display: none; }
+  .opponent { gap: 6px; padding: 14px 18px; } .opponent .label { margin-top: 2px; } .opponent .choice button { min-height: 28px; }
+  .opponent .seat { grid-template-columns: 80px minmax(0, 1fr); min-height: 88px; } .opponent .seat .perch { width: 80px; height: 80px; } .opponent .bubble { font-size: 13.5px; }
+}
+
+/* Where the opponent sits, and what it says. */
+.seat { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 16px; align-items: center; min-height: 104px; }
+.seat .perch { width: 104px; height: 104px; border-radius: var(--r-m); } .seat .figure { display: block; width: 100%; margin-top: 4px; }
+.seat.across { position: relative; grid-template-columns: 116px minmax(0, 1fr); padding: 16px 18px; border-bottom: 1px solid var(--line); min-height: 149px; align-items: start; }
+.seat.across .perch { width: 116px; height: 116px; } .seat.across > div { display: grid; gap: 9px; padding-top: 2px; }
+.seat h2 { padding-right: 30px; } .seat h2 .quiet { font-weight: 480; }
+.hush { position: absolute; top: 9px; right: 9px; width: 30px; height: 30px; color: var(--ink-3); }
+.bubble { position: relative; justify-self: start; padding: 9px 13px; border-radius: 4px 13px 13px 13px; background: var(--raise); font-size: 14.5px; line-height: 1.4; font-weight: 540; transform-origin: 0 14px; animation: speak 0.28s var(--ease); }
+.bubble::before { content: ''; position: absolute; left: -7px; top: 9px; border: 7px solid transparent; border-left-width: 0; border-right-color: var(--raise); }
+.seat:not(.across) .bubble { align-self: center; border-radius: 13px; } .seat:not(.across) .bubble::before { top: calc(50% - 7px); }
+@keyframes speak { from { opacity: 0; transform: scale(0.86); } }
+
+/* The figures are alive: they lean in to think and start when something happens. Blinking is in Figure.tsx. */
+.figure .head { transform-box: view-box; transform-origin: 60px 82px; transition: transform 0.4s var(--ease); }
+.figure .eyes { transform-box: view-box; transform-origin: 60px 52px; }
+.figure.thinking .head { transform: rotate(3.5deg); } .figure.startled .head { transform: translateY(-3px); } .figure.worried .head { transform: rotate(-3deg) translateY(1px); } .figure.pleased .head { transform: rotate(-2deg); }
+.mini { flex: none; width: 32px; height: 32px; border-radius: 8px; overflow: hidden; background: var(--sq-dark); } .mini .figure { display: block; width: 100%; }
+
+.player.doubt { gap: 12px; padding: 2px 6px 2px 14px; border-radius: var(--r-s); background: color-mix(in oklab, var(--grain), var(--page) 70%); animation: rise 0.2s var(--ease); }
+.side-board:has(.rim) > .player.doubt { padding-left: 14px; }
+.card.ending { width: min(430px, 94%); max-height: 100%; overflow: auto; padding: 22px; gap: 12px; }
+.ending-top { display: flex; align-items: center; gap: 18px; } .ending-top h2 { font-size: 26px; } .ending-top p { margin-top: 3px; }
+.ending-top .perch { flex: none; width: 92px; height: 92px; border-radius: var(--r-m); } .ending-top .figure { display: block; width: 100%; margin-top: 4px; }
+.news { display: flex; align-items: center; gap: 10px; padding: 10px 13px; border-radius: var(--r-m); background: var(--raise); } .news svg { flex: none; color: var(--gold); }
+.outcome { display: grid; gap: 9px; } .outcome dl { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; }
+.outcome dl > div { padding: 8px 13px; border-radius: var(--r-m); background: var(--raise); } .outcome dt { color: var(--ink-2); font-size: 13px; } .outcome dd { margin: 0; font-size: 25px; line-height: 1.2; font-weight: 620; font-variation-settings: 'FLAR' 100; }
+.looking { display: grid; gap: 7px; } .looking small { color: var(--ink-2); font-size: 13px; }
+.after { display: grid; gap: 11px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
 .from-position { display: grid; grid-template-columns: 74px 1fr; gap: 14px; align-items: center; } .from-position span { display: grid; gap: 4px; justify-items: start; }
 .choice { display: inline-flex; padding: 3px; gap: 2px; border-radius: 9px; background: var(--well); justify-self: start; align-self: start; }
 .choice.wide { display: flex; justify-self: stretch; } .choice.wide button { flex: 1 1 auto; padding: 0 3px; white-space: nowrap; font-size: 13.5px; }

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { BOTS, CLOCKS } from './bots'
-import { pack, timeUp, unpack } from './match'
+import { atLevel, BOTS, CLOCKS } from './bots'
+import { goBack, pack, timeUp, unpack } from './match'
 import { loadRulesFromBytes } from './rules'
 import { addLine, endOf, movesTo, newTree } from './tree'
 
@@ -34,7 +34,33 @@ describe('a game put aside', () => {
     const back = unpack(pack({ ...match(), tree: start }, tree, { white: 0, black: 0 }))!
     expect([back.match.tree.chess960, back.match.tree.nodes[0]!.fen, back.match.tree.nodes.length]).toEqual([true, start.nodes[0]!.fen, 2])
   })
+  test('meets Sessa again at the same level', () => {
+    const { tree } = addLine(newTree(), 0, ['e2e4'])
+    const back = unpack(pack({ ...match(), bot: atLevel(1460) }, tree, { white: 0, black: 0 }))!
+    expect(back.match.bot).toEqual(atLevel(1460))
+  })
+  test('remembers the help that was used', () => {
+    const { tree } = addLine(newTree(), 0, ['e2e4'])
+    const text = pack(match(), tree, { white: 0, black: 0 }, ['hints'])
+    expect(unpack(text)!.match.help).toEqual(['hints'])
+    const { help: _, ...older } = JSON.parse(text) as { help: string[] }
+    expect(unpack(JSON.stringify(older))!.match.help).toEqual([])
+  })
   test('is ignored when it cannot be read', () => {
     for (const broken of ['', 'null', '{"bot":"nobody"}', 'not json']) expect(unpack(broken)).toBeNull()
+  })
+})
+
+describe('going back', () => {
+  test('drops the last moves and keeps the clock of the others', () => {
+    const { tree } = addLine(newTree(), 0, ['e2e4', 'c7c5', 'g1f3', 'd7d6'])
+    const timed = { ...tree, nodes: tree.nodes.map((n, i) => ({ ...n, clock: i ? 300 - i : null })) }
+    const { tree: back, id } = goBack(timed, 2)
+    expect(movesTo(back, endOf(back, 0))).toEqual(['e2e4', 'c7c5'])
+    expect([id, back.nodes[id]!.san, back.nodes[id]!.clock]).toEqual([endOf(back, 0), 'c5', 298])
+  })
+  test('stops at the start', () => {
+    const { tree } = addLine(newTree(), 0, ['e2e4'])
+    expect(movesTo(goBack(tree, 5).tree, goBack(tree, 5).id)).toEqual([])
   })
 })

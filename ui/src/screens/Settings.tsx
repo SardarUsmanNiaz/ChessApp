@@ -53,6 +53,8 @@ export function Settings() {
         <span>Engine lines</span>{choose('engineLines', [[1, '1'], [2, '2'], [3, '3'], [5, '5']])}
         <span>Your rating <small>Helps bots judge you as an opponent</small></span>
         <input className="field" style={{ width: 110 }} type="number" min={400} max={3000} step={50} value={settings.rating} aria-label="Your rating" onChange={(e) => change({ rating: Math.max(100, +e.target.value || 1200) })} />
+        <span>Bots talk <small>Only about what happened, never a hint</small></span>{choose('talk', [[true, 'Yes'], [false, 'No']])}
+        <span>Warn me <small>“Are you sure?” before a big mistake against a bot</small></span>{choose('guard', [[true, 'Yes'], [false, 'No']])}
         <span>New versions <small>The app asks GitHub which version is newest</small></span>
         <div className="row wrap">{choose('updates', [[true, 'Look at each start'], [false, 'Only when I ask']])}{!update && <button className="btn" disabled={looking} onClick={() => void look()}>{looking ? 'Looking…' : 'Look now'}</button>}</div>
       </div>

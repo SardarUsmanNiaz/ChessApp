@@ -1,4 +1,4 @@
-use chess_services::library::{Filter, Library};
+use chess_services::library::{BotGame, Filter, Library};
 use chess_services::sync::{Source, parse_chesscom_month, parse_lichess_line, valid_username};
 
 fn chesscom() -> Vec<chess_services::sync::ImportedGame> { parse_chesscom_month(include_str!("fixtures/chesscom-month.json")).unwrap() }
@@ -231,4 +231,39 @@ fn links_to_games_are_recognised() {
     for other in ["https://lichess.org/training", "https://lichess.org/@/someone", "https://example.com/abcd1234", "1. e4 e5"] {
         assert_eq!(game_link(other), None, "{other}");
     }
+}
+
+fn against_bot(id: u32, white: &str, black: &str, result: &str, headers: &str) -> chess_services::sync::ImportedGame {
+    chess_services::sync::ImportedGame {
+        source: Source::Bot, external_id: id.to_string(), url: None, pgn: format!("{headers}\n1. e4 e5 {result}"), white: white.into(), black: black.into(),
+        white_rating: (white != "You").then_some(1300), black_rating: (black != "You").then_some(1300), result: result.into(), ending: String::new(),
+        speed: String::new(), time_control: "-".into(), rated: false, played_at: 1_798_000_000 + i64::from(id),
+    }
+}
+
+#[test]
+fn remembers_how_games_against_bots_went() {
+    let mut lib = Library::in_memory().unwrap();
+    lib.add(&chesscom(), Some("You")).unwrap();
+    lib.add(&[
+        against_bot(1, "You", "Otto", "1-0", ""),
+        against_bot(2, "Otto", "You", "1-0", ""),
+        against_bot(3, "Sessa", "You", "1/2-1/2", ""),
+        against_bot(4, "You", "Pip", "1-0", "[Help \"Hints\"]\n"),
+    ], Some("You")).unwrap();
+    let games = lib.bot_games().unwrap();
+    let seen: Vec<_> = games.iter().map(|BotGame { bot, level, score, helped, .. }| (bot.as_str(), *level, *score, *helped)).collect();
+    assert_eq!(seen, [("Otto", Some(1300), 1.0, false), ("Otto", Some(1300), 0.0, false), ("Sessa", Some(1300), 0.5, false), ("Pip", Some(1300), 1.0, true)]);
+    assert!(games.windows(2).all(|w| w[0].played_at < w[1].played_at));
+}
+
+#[test]
+fn games_from_a_position_of_your_own_do_not_count_against_a_bot() {
+    let mut lib = Library::in_memory().unwrap();
+    let fen = "[SetUp \"1\"]\n[FEN \"4k3/8/8/8/8/8/4P3/4K3 w - - 0 1\"]\n";
+    lib.add(&[
+        against_bot(1, "You", "Stockfish", "1-0", fen),
+        against_bot(2, "You", "Pip", "1-0", &format!("[Variant \"Chess960\"]\n{fen}")),
+    ], Some("You")).unwrap();
+    assert_eq!(lib.bot_games().unwrap().iter().map(|g| g.bot.as_str()).collect::<Vec<_>>(), ["Pip"]);
 }

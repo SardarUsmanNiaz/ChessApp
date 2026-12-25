@@ -5,7 +5,7 @@ use chess_core::{Position, openings};
 use chess_services::coach::Coach;
 use chess_services::bots::{Human, LOOK, LOOK_LINES, Maia};
 use chess_services::engine::{Engine, Limit, Setup, Snapshot};
-use chess_services::library::{Filter, GameRow, Library, games_from_pgn};
+use chess_services::library::{BotGame, Filter, GameRow, Library, games_from_pgn};
 use chess_services::review_job::{Effort, analyse_game};
 use chess_services::online::{Endgame, Link, Masters, game_link};
 use chess_services::sync::{Client, ImportedGame, Source};
@@ -210,6 +210,11 @@ pub struct Page {
 pub fn list_games(app: State<App>, filter: Filter) -> Answer<Page> {
     let (games, total) = library(&app).list(&filter)?;
     Ok(Page { games, total })
+}
+
+#[tauri::command]
+pub fn bot_games(app: State<App>) -> Answer<Vec<BotGame>> {
+    library(&app).bot_games()
 }
 
 #[tauri::command]

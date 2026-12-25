@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { placement } from '../board/pieces'
 import { header } from '../lib/tree'
 import type { GameTree, Side } from '../lib/types'
@@ -24,13 +25,14 @@ function captured(fen: string, side: Side) {
   return { icons: ahead.flatMap(([k, n]) => Array<string>(Math.max(0, n)).fill(them + k)), lead }
 }
 
-interface Props { name: string; rating?: string | null; side: Side; fen: string; pieceSet: string; clock?: number | null; running?: boolean; note?: string }
+interface Props { name: string; rating?: string | null; side: Side; fen: string; pieceSet: string; clock?: number | null; running?: boolean; note?: string; face?: ReactNode }
 
-export function PlayerBar({ name, rating, side, fen, pieceSet, clock, running, note }: Props) {
+export function PlayerBar({ name, rating, side, fen, pieceSet, clock, running, note, face }: Props) {
   const { icons, lead } = captured(fen, side)
   return (
     <div className="player">
       <i className={`swatch ${side}`} aria-label={side} />
+      {face && <span className="mini">{face}</span>}
       <span className="name">{name}</span>
       {rating && <span className="rating">{rating}</span>}
       <span className="taken">

@@ -1,6 +1,6 @@
 import type { Mind, Style } from './backend'
 
-export interface Bot { id: string; name: string; rating: number; about: string; piece: string; mind: Mind }
+export interface Bot { id: string; name: string; rating: number; about: string; mind: Mind }
 
 const human = (rating: number, temperature: number, care = 0, style: Style = {}): Mind => ({ kind: 'human', rating, temperature, care, style })
 
@@ -10,16 +10,38 @@ const human = (rating: number, temperature: number, care = 0, style: Style = {})
  * run `cargo run --release -p chess-services --example calibrate` and compare.
  */
 export const BOTS: Bot[] = [
-  { id: 'pip', name: 'Pip', rating: 800, about: 'Just learned how the pieces move. Leaves things hanging.', piece: 'wP', mind: human(1000, 1.03) },
-  { id: 'juniper', name: 'Juniper', rating: 1100, about: 'Loves giving check, whether or not it helps.', piece: 'bP', mind: human(1100, 0.93, 0.01, { checks: 4 }) },
-  { id: 'otto', name: 'Otto', rating: 1300, about: 'Solid openings, then loses the thread.', piece: 'wN', mind: human(1300, 0.9, 0.03, { opening: 0.6, endgame: 1.3 }) },
-  { id: 'marisol', name: 'Marisol', rating: 1500, about: 'Trades whatever can be traded, then plays endgames with care.', piece: 'bN', mind: human(1500, 0.8, 0.045, { captures: 1.8, endgame: 0.7 }) },
-  { id: 'kenji', name: 'Kenji', rating: 1700, about: 'Sharp until the endgame, where patience runs out.', piece: 'wB', mind: human(1700, 0.7, 0.06, { checks: 1.4, endgame: 1.4 }) },
-  { id: 'ingrid', name: 'Ingrid', rating: 1900, about: 'A strong club player with few obvious weaknesses.', piece: 'bB', mind: human(1900, 0.6, 0.067) },
-  { id: 'viktor', name: 'Viktor', rating: 2200, about: 'Calculates deeply and rarely slips.', piece: 'wR', mind: { kind: 'engine', rating: 2200 } },
-  { id: 'adaeze', name: 'Adaeze', rating: 2600, about: 'Grandmaster strength. Every pawn matters.', piece: 'bQ', mind: { kind: 'engine', rating: 2600 } },
-  { id: 'stockfish', name: 'Stockfish', rating: 3600, about: 'The strongest engine there is, holding nothing back.', piece: 'wK', mind: { kind: 'engine', rating: null } },
+  { id: 'pip', name: 'Pip', rating: 800, about: 'Just learned how the pieces move. Leaves things hanging.', mind: human(1000, 1.03) },
+  { id: 'juniper', name: 'Juniper', rating: 1100, about: 'Loves giving check, whether or not it helps.', mind: human(1100, 0.93, 0.01, { checks: 4 }) },
+  { id: 'otto', name: 'Otto', rating: 1300, about: 'Solid openings, then loses the thread.', mind: human(1300, 0.9, 0.03, { opening: 0.6, endgame: 1.3 }) },
+  { id: 'marisol', name: 'Marisol', rating: 1500, about: 'Trades whatever can be traded, then plays endgames with care.', mind: human(1500, 0.8, 0.045, { captures: 1.8, endgame: 0.7 }) },
+  { id: 'kenji', name: 'Kenji', rating: 1700, about: 'Sharp until the endgame, where patience runs out.', mind: human(1700, 0.7, 0.06, { checks: 1.4, endgame: 1.4 }) },
+  { id: 'ingrid', name: 'Ingrid', rating: 1900, about: 'A strong club player with few obvious weaknesses.', mind: human(1900, 0.6, 0.067) },
+  { id: 'viktor', name: 'Viktor', rating: 2200, about: 'Calculates deeply and rarely slips.', mind: { kind: 'engine', rating: 2200 } },
+  { id: 'adaeze', name: 'Adaeze', rating: 2600, about: 'Grandmaster strength. Every pawn matters.', mind: { kind: 'engine', rating: 2600 } },
+  { id: 'stockfish', name: 'Stockfish', rating: 3600, about: 'The strongest engine there is, holding nothing back.', mind: { kind: 'engine', rating: null } },
 ]
+
+/** Sessa plays at whatever level makes an even game; `atLevel` fills in the rest. */
+export const SESSA: Bot = { id: 'sessa', name: 'Sessa', rating: 1200, about: 'Plays as well as you do. Win, and Sessa gets a little stronger; lose, and a little gentler.', mind: human(1300, 0.95) }
+export const EVERYONE = [...BOTS, SESSA]
+
+export const LOWEST = 700
+export const HIGHEST = 2600
+/** Up to here a bot can play like a person; above it the engine takes over. */
+const HUMAN_LIMIT = 1950
+
+/** A mind for any level, blended from those of the measured bots on either side of it. */
+export function mindAt(level: number): Mind {
+  if (level > HUMAN_LIMIT) return { kind: 'engine', rating: level }
+  const known = BOTS.flatMap(({ rating, mind }) => (mind.kind === 'human' ? [{ level: rating, ...mind }] : []))
+  const above = Math.max(1, known.findIndex((k, i) => k.level >= level || i === known.length - 1))
+  const [low, high] = [known[above - 1]!, known[above]!]
+  const share = (level - low.level) / (high.level - low.level)
+  const between = (a: number, b: number) => a + (b - a) * share
+  return human(Math.round(Math.max(low.rating, between(low.rating, high.rating))), between(low.temperature, high.temperature), Math.max(0, between(low.care!, high.care!)))
+}
+
+export const atLevel = (level: number): Bot => ({ ...SESSA, rating: level, mind: mindAt(level) })
 
 export const CLOCKS = [
   { label: 'No clock', base: 0, step: 0 },

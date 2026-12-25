@@ -84,6 +84,9 @@ export const sounds = {
   check: () => { knock(330, 0.95); chime(587, 0.02, 0.08, 0.35) },
   promote: () => { knock(300, 0.8); chime(523, 0.05, 0.12); chime(784, 0.14, 0.12) },
   illegal: () => knock(130, 0.5),
+  /** Someone at the table says a word: a fingertip on wood, twice. */
+  say: () => { knock(560, 0.14); knock(640, 0.1, 0.07) },
+  doubt: () => { chime(392, 0, 0.1, 0.5); chime(370, 0.12, 0.1, 0.6) },
   start: () => { knock(290, 0.7); knock(290, 0.7, 0.13) },
   win: () => [523, 659, 784].forEach((f, i) => chime(f, i * 0.11)),
   loss: () => [440, 349].forEach((f, i) => chime(f, i * 0.16, 0.13)),

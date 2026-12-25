@@ -34,6 +34,7 @@
 .tabs [aria-selected='true'] { color: var(--ink); border-color: var(--mark); }
 .panel-body { flex: 1; min-height: 0; overflow: auto; }
 .transport { display: flex; gap: 5px; padding: 9px 10px; border-top: 1px solid var(--line); }
+.transport .btn { padding: 0 10px; gap: 7px; } .transport .btn svg { flex: none; }
 .transport .icon-btn { flex: 1; height: 40px; background: var(--raise); }
 .transport .icon-btn:hover:not(:disabled) { background: color-mix(in oklab, var(--raise), var(--ink) 9%); }
 

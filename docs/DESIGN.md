@@ -11,7 +11,7 @@ Everything feeds one idea: *your own games are the curriculum.*
 | Area | What it does |
 |---|---|
 | **Home** | What to do next: a game to review, training built around what costs you most, how the week went, a practice calendar |
-| **Play** | Human-like bots with personalities, clocks, takebacks, hints, Chess960 |
+| **Play** | Human-like bots with faces and voices, a climb, an opponent at your level, clocks, takebacks, hints, warnings, Chess960 |
 | **Review** | The flagship. Accuracy, move classes, key moments, reasons that play out on the board, retry-your-mistakes |
 | **Analysis** | A workspace of open boards. Paste, open or set up anything; multi-line engine, variations, notes, explorer, tablebase |
 | **Library** | Chess.com and Lichess sync, PGN import/export, search and filters |
@@ -106,8 +106,18 @@ Each bot was played against Stockfish held to a known rating with the `calibrate
 
 Viktor and Adaeze use Stockfish's own rating limit. These are engine ratings, not Chess.com or Lichess ratings.
 
+**Sessa** plays at the player's level: a blend of the measured bots on either side of it (`mindAt`), and Stockfish's rating limit above 1950. Set to 1000, 1200, 1400 and 1600, it measured about 880, 1210, 1540 and 1550 over 60 games each, give or take 100 to 170. It does not need to be exact, because every game moves it: up after a win, down after a loss, by 100 points at first and 30 once it has settled.
+
+## Bots with something to say
+
+- **The figures** (`Figure.tsx`) are turned wood with painted faces, drawn in code: one body, ten sets of clothes and hair, five moods. They sit on the squares of a board.
+- **Talk never helps.** A bot speaks only about what has already happened in plain sight: a piece won for good, a check, the queens leaving, the name of the opening. What the engine thinks never reaches it. `momentOf` in `talk.ts` decides what happened, `voices.ts` holds the lines.
+- **Every line must be true whenever it can be said.** Nobody says "checkmate" in a line that is also used for a win on time. The tests hold the rules for length, form and repeats.
+- **They do not chatter.** Nothing is said twice in a game, and small things wait until it has been quiet for six plies.
+- **The climb** is the legend: beating a bot earns 1, 2, 4 up to 256 grains. It counts only without help, which means hints, moves taken back and warnings that were heeded. Everything is worked out from the games in the library, so there is nothing to lose or to keep in step.
+- **"Are you sure?"** comes when a move throws away 20 points of winning chance, about a piece in an even game. The engine judges the position while the player thinks, so the answer takes about a tenth of a second. The clocks stand still while the question is open.
+
 ## Not decided yet
 
-- The final name, and the licence for this code.
-- Automatic updates. They need a signing key and a place to host releases.
+- The licence for this code.
 - Code signing. Without a certificate, Windows warns people the first time they run the installer.

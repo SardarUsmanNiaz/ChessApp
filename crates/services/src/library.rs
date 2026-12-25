@@ -130,6 +130,21 @@ pub struct Filter {
     pub offset: u32,
 }
 
+/// How one game against a bot went.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BotGame {
+    pub id: i64,
+    pub bot: String,
+    /// The strength it played at.
+    pub level: Option<u32>,
+    /// 1, 0.5 or 0, for the player.
+    pub score: f64,
+    /// Whether the player used hints, took moves back or heeded a warning.
+    pub helped: bool,
+    pub played_at: i64,
+}
+
 pub struct Library {
     pub(crate) db: Connection,
 }
@@ -278,6 +293,22 @@ impl Library {
     pub fn get(&self, id: i64) -> Result<Option<GameRow>, String> {
         let sql = format!("SELECT {COLUMNS} FROM games g LEFT JOIN reviews r ON r.game_id = g.id WHERE g.id = ?1");
         self.db.query_row(&sql, [id], read_row).optional().map_err(fail)
+    }
+
+    /// Every finished game against a bot, oldest first. Games from a position the player set up are left out.
+    pub fn bot_games(&self) -> Result<Vec<BotGame>, String> {
+        let sql = "SELECT id, iif(user_color = 'white', black, white), iif(user_color = 'white', black_rating, white_rating),
+                CASE result WHEN '1/2-1/2' THEN 0.5 WHEN iif(user_color = 'white', '1-0', '0-1') THEN 1.0 ELSE 0.0 END,
+                instr(pgn, '[Help \"') > 0, played_at
+            FROM games
+            WHERE source = 'bot' AND user_color IS NOT NULL AND result <> '*'
+                AND (instr(pgn, '[FEN \"') = 0 OR instr(pgn, '[Variant \"Chess960') > 0)
+            ORDER BY played_at, id";
+        let mut query = self.db.prepare(sql).map_err(fail)?;
+        let games = query.query_map([], |r| {
+            Ok(BotGame { id: r.get(0)?, bot: r.get(1)?, level: r.get(2)?, score: r.get(3)?, helped: r.get(4)?, played_at: r.get(5)? })
+        });
+        games.map_err(fail)?.collect::<Result<_, _>>().map_err(fail)
     }
 
     pub fn id_of(&self, source: Source, external_id: &str) -> Result<Option<i64>, String> {

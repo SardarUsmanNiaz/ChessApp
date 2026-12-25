@@ -132,6 +132,7 @@ fn main() {
             commands::review_game,
             commands::cancel_review,
             commands::bot_move,
+            commands::bot_games,
             commands::openings_along,
             commands::list_games,
             commands::get_game,

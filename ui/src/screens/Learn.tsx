@@ -11,7 +11,7 @@ import type { Best } from '../lib/types'
 import { Diagram } from '../parts/Diagram'
 import { Ring } from '../parts/Ring'
 import { LessonPlayer, stepStart } from './Lesson'
-import { Match } from './Play'
+import { Match } from './Match'
 import { Vision, VISIONS } from './Vision'
 
 export const drillMatch = (drill: Drill): MatchSetup => ({

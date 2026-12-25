@@ -2,6 +2,7 @@ import { Channel, invoke } from '@tauri-apps/api/core'
 import type {
   Best, Card, CardCounts, CardKind, Coach, Endgame, Explored, Filter, Gap, GameRow, ImportedGame, Insights, Limit, Masters, Practice, Puzzle, Review, Setup, Side, Snapshot, Theory,
 } from './types'
+import type { BotGame } from './climb'
 import type { Offer, Updated } from './update'
 
 function listen<T>(handler?: (value: T) => void) {
@@ -24,6 +25,8 @@ export const backend = {
     invoke<Review>('review_game', { setup, nodes, gameId, now: now(), progress: listen(onProgress) }),
   cancelReview: () => invoke<void>('cancel_review'),
   botMove: (setup: Setup, mind: Mind, opponent: number) => invoke<string>('bot_move', { setup, mind, opponent }),
+  /** Every finished game against a bot, oldest first. */
+  botGames: () => invoke<BotGame[]>('bot_games'),
   openings: (setup: Setup) => invoke<Theory>('openings_along', { setup }),
   games: (filter: Filter) => invoke<{ games: GameRow[]; total: number }>('list_games', { filter }),
   game: (id: number) => invoke<GameRow | null>('get_game', { id }),
