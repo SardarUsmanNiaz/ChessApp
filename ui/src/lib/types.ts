@@ -1,5 +1,6 @@
 export type Score = { kind: 'cp' | 'mate' | 'won'; value: number }
 export type Side = 'white' | 'black'
+export type Site = 'chesscom' | 'lichess'
 
 export interface MoveInfo {
   uci: string
@@ -180,5 +181,20 @@ export interface Habit { about: About; count: number; countBefore: number; cost:
 export interface ClockUse { games: number; moves: number; mistakes: number; lowMoves: number; lowMistakes: number; rushed: number; leftInLosses: number | null }
 export interface Week { games: number; reviewed: number; record: Tally; accuracy: number | null; accuracyBefore: number | null; practised: number }
 export interface Coach { games: number; habits: Habit[]; clock: ClockUse; week: Week }
+
+/** Someone who was looked up, and someone the player has met online. */
+export interface Rival { site: Site; name: string; games: number; rating: number | null; seen: number }
+export interface Met { site: Site; name: string; games: number; points: number; rating: number | null }
+/** A line in which a rival does worse or better than the ratings promise. `side` is theirs. */
+export interface Spot { side: Side; line: string[]; name: string | null; games: number; points: number; expected: number }
+/** What the engine found in a rival's games. */
+export interface Studied { games: number; accuracy: number | null; phases: [number | null, number | null, number | null]; habits: Habit[] }
+export interface Dossier {
+  name: string; games: number; since: number; until: number
+  speeds: { speed: string; games: number; rating: number | null }[]
+  white: Tally; black: Tally; weak: Spot[]; strong: Spot[]
+  losses: { games: number; onTime: number; resigned: number; mated: number; short: number }
+  studied: Studied
+}
 
 export interface Theory { names: ({ eco: string; name: string } | null)[]; bookPlies: number }

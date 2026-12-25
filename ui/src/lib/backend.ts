@@ -1,6 +1,6 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
 import type {
-  Best, Card, CardCounts, CardKind, Coach, Endgame, Explored, Filter, Gap, GameRow, ImportedGame, Insights, Limit, Masters, Practice, Puzzle, Review, Setup, Side, Snapshot, Theory,
+  Best, Card, CardCounts, CardKind, Coach, Dossier, Endgame, Explored, Filter, Gap, GameRow, ImportedGame, Insights, Limit, Masters, Met, Practice, Puzzle, Review, Rival, Setup, Side, Site, Snapshot, Theory,
 } from './types'
 import type { BotGame } from './climb'
 import type { Offer, Updated } from './update'
@@ -41,6 +41,16 @@ export const backend = {
   writeFile: (path: string, text: string) => invoke<void>('write_text_file', { path, text }),
   sync: (site: string, username: string, onProgress: (added: number) => void) =>
     invoke<number>('sync_games', { site, username, progress: listen(onProgress) }),
+  /** Fetches someone's latest public games. Resolves to false when it was cancelled. */
+  lookUp: (site: Site, name: string, onProgress: (found: number) => void) => invoke<boolean>('look_up', { site, name, now: Math.floor(Date.now() / 1000), progress: listen(onProgress) }),
+  cancelLookUp: () => invoke<void>('cancel_look_up'),
+  rivals: () => invoke<Rival[]>('rivals'),
+  forgetRival: (site: Site, name: string) => invoke<void>('forget_rival', { site, name }),
+  peopleMet: (count: number) => invoke<Met[]>('people_met', { count }),
+  dossier: (site: Site, name: string, speed: string | null) => invoke<Dossier | null>('dossier', { site, name, speed }),
+  rivalMoves: (site: Site, name: string, fen: string, side: Side, speed: string | null) => invoke<Explored[]>('rival_moves', { site, name, fen, side, speed }),
+  studyRival: (site: Site, name: string, speed: string | null, count: number, onProgress: (p: { done: number; total: number }) => void) =>
+    invoke<number>('study_rival', { site, name, speed, count, progress: listen(onProgress) }),
   nextPuzzle: (theme: string | null) => invoke<Puzzle | null>('next_puzzle', { theme }),
   answerPuzzle: (puzzle: Puzzle, solved: boolean) => invoke<Practice['rating']>('answer_puzzle', { puzzle, solved, now: now() }),
   logPuzzle: (puzzle: Puzzle, solved: boolean, mode: string) => invoke<void>('log_puzzle', { puzzle, solved, mode, now: now() }),

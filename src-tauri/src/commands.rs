@@ -1,4 +1,5 @@
 use crate::App;
+use chess_core::pgn::parse_game;
 use chess_core::rating::Rating;
 use chess_core::review::{EngineLine, Review, ReviewInput, review};
 use chess_core::{Position, openings};
@@ -8,6 +9,7 @@ use chess_services::engine::{Engine, Limit, Setup, Snapshot};
 use chess_services::library::{BotGame, Filter, GameRow, Library, games_from_pgn};
 use chess_services::review_job::{Effort, analyse_game};
 use chess_services::online::{Endgame, Link, Masters, game_link};
+use chess_services::scout::{Dossier, Met, Rival};
 use chess_services::sync::{Client, ImportedGame, Source};
 use chess_services::training::{Best, Card, CardCounts, CardKind, Explored, Gap, Insights, Progress as Practice, Puzzle};
 use serde::{Deserialize, Serialize};
@@ -20,6 +22,12 @@ use tokio::sync::watch;
 type Answer<T> = Result<T, String>;
 
 const FIRST_SYNC_GAMES: usize = 500;
+/// Enough to know someone by, and few enough to fetch while they wait.
+const RIVAL_GAMES: usize = 300;
+/// A closer look at a rival goes as deep as reviewing many of the player's own games at once does.
+const STUDY_NODES: u64 = 250_000;
+/// Shorter games have little to look at.
+const STUDY_PLIES: u32 = 30;
 const UPDATE_EVERY: Duration = Duration::from_millis(80);
 
 fn processors() -> usize {
@@ -79,11 +87,7 @@ pub struct Progress {
     total: usize,
 }
 
-/// Reviews a whole game, and stores the result when the game is in the library.
-#[tauri::command]
-pub async fn review_game(app: State<'_, App>, setup: Setup, nodes: u64, game_id: Option<i64>, now: i64, progress: Channel<Progress>) -> Answer<Review> {
-    fresh_stop(&app.stop_analysis);
-    let stop = fresh_stop(&app.stop_review);
+async fn review_moves(app: &App, setup: Setup, nodes: u64, stop: watch::Receiver<bool>, on_progress: impl FnMut(usize, usize)) -> Answer<Review> {
     let mut positions = vec![Position::from_fen(&setup.fen, setup.chess960)?];
     for uci in &setup.moves {
         let mut next = positions[positions.len() - 1].clone();
@@ -91,18 +95,20 @@ pub async fn review_game(app: State<'_, App>, setup: Setup, nodes: u64, game_id:
         positions.push(next);
     }
     let effort = Effort { nodes: nodes.clamp(10_000, 50_000_000), multipv: 2, workers: (processors() / 2).clamp(1, 8) };
-    let lines = analyse_game(&app.engine_path, &setup, effort, stop, |done, total| {
+    let lines = analyse_game(&app.engine_path, &setup, effort, stop, on_progress).await?;
+    let book_plies = if setup.chess960 { 0 } else { openings::book_plies(&positions) };
+    review(&ReviewInput { start_fen: setup.fen, chess960: setup.chess960, moves: setup.moves, lines, book_plies })
+}
+
+/// Reviews a whole game, and stores the result when the game is in the library.
+#[tauri::command]
+pub async fn review_game(app: State<'_, App>, setup: Setup, nodes: u64, game_id: Option<i64>, now: i64, progress: Channel<Progress>) -> Answer<Review> {
+    fresh_stop(&app.stop_analysis);
+    let stop = fresh_stop(&app.stop_review);
+    let result = review_moves(&app, setup, nodes, stop, |done, total| {
         let _ = progress.send(Progress { done, total });
     })
     .await?;
-    let input = ReviewInput {
-        start_fen: setup.fen,
-        chess960: setup.chess960,
-        moves: setup.moves,
-        lines,
-        book_plies: if setup.chess960 { 0 } else { openings::book_plies(&positions) },
-    };
-    let result = review(&input)?;
     if let Some(id) = game_id {
         let data = serde_json::to_string(&result).map_err(|e| e.to_string())?;
         let mut library = library(&app);
@@ -278,6 +284,15 @@ pub fn write_text_file(path: String, text: String) -> Answer<()> {
     std::fs::write(&path, text).map_err(|e| format!("The file could not be saved: {e}"))
 }
 
+async fn fetch(site: Source, name: &str, since: i64, most: usize, on_games: impl FnMut(Vec<ImportedGame>)) -> Answer<usize> {
+    let client = Client::new()?;
+    match site {
+        Source::ChessCom => client.chesscom(name, since, most, on_games).await,
+        Source::Lichess => client.lichess(name, since, most.min(100_000), on_games).await,
+        _ => Err("That site is not supported.".into()),
+    }
+}
+
 /// Brings in new games from "chesscom" or "lichess", reporting the running total.
 #[tauri::command]
 pub async fn sync_games(app: State<'_, App>, site: String, username: String, progress: Channel<usize>) -> Answer<usize> {
@@ -296,17 +311,107 @@ pub async fn sync_games(app: State<'_, App>, site: String, username: String, pro
         }
         let _ = progress.send(added);
     };
-    let client = Client::new()?;
-    match site.as_str() {
-        "chesscom" => client.chesscom(&username, since, most, store).await?,
-        "lichess" => client.lichess(&username, since, most.min(100_000), store).await?,
-        _ => return Err("That site is not supported.".into()),
-    };
+    fetch(Source::from_name(&site), &username, since, most, store).await?;
     if let Some(e) = problem {
         return Err(e);
     }
     library(&app).set_setting(&marker, &newest.to_string())?;
     Ok(added)
+}
+
+/// Looks someone up: fetches their latest public games into a library of their own. False when it was cancelled.
+#[tauri::command]
+pub async fn look_up(app: State<'_, App>, site: Source, name: String, now: i64, progress: Channel<usize>) -> Answer<bool> {
+    let name = name.trim().to_string();
+    let mut stop = fresh_stop(&app.stop_look_up);
+    let newest = app.rivals.newest(site, &name)?;
+    // Look back a day, since a long game can finish after a shorter, later one.
+    let since = newest.map_or(0, |t| t - 86_400);
+    let mut found: Vec<ImportedGame> = Vec::new();
+    let store = |games: Vec<ImportedGame>| {
+        found.extend(games);
+        let _ = progress.send(found.len());
+    };
+    tokio::select! {
+        fetched = fetch(site, &name, since, RIVAL_GAMES, store) => fetched?,
+        _ = stop.wait_for(|stop| *stop) => return Ok(false),
+    };
+    if found.is_empty() && newest.is_none() {
+        return Err(format!("{name} has not played any games there yet."));
+    }
+    app.rivals.keep(site, &name, &found, now)?;
+    Ok(true)
+}
+
+#[tauri::command]
+pub fn cancel_look_up(app: State<App>) {
+    fresh_stop(&app.stop_look_up);
+}
+
+#[tauri::command]
+pub fn rivals(app: State<App>) -> Answer<Vec<Rival>> {
+    app.rivals.list()
+}
+
+#[tauri::command]
+pub fn forget_rival(app: State<App>, site: Source, name: String) -> Answer<()> {
+    app.rivals.forget(site, &name)
+}
+
+#[tauri::command]
+pub fn people_met(app: State<App>, count: u32) -> Answer<Vec<Met>> {
+    library(&app).people_met(count)
+}
+
+/// What a rival's games say about them; none if they have not been looked up.
+#[tauri::command]
+pub fn dossier(app: State<App>, site: Source, name: String, speed: Option<String>) -> Answer<Option<Dossier>> {
+    app.rivals.find(site, &name)?.map(|library| library.dossier(speed.as_deref())).transpose()
+}
+
+/// What a rival has played from a position, and how it went.
+#[tauri::command]
+pub fn rival_moves(app: State<App>, site: Source, name: String, fen: String, side: String, speed: Option<String>) -> Answer<Vec<Explored>> {
+    let library = app.rivals.find(site, &name)?;
+    library.map_or(Ok(vec![]), |library| library.explore_at(&fen, Some(&side), speed.as_deref()))
+}
+
+/// Has the engine look through a rival's latest games, and returns how many it finished.
+#[tauri::command]
+pub async fn study_rival(app: State<'_, App>, site: Source, name: String, speed: Option<String>, count: u32, progress: Channel<Progress>) -> Answer<u32> {
+    fresh_stop(&app.stop_analysis);
+    let stop = fresh_stop(&app.stop_review);
+    let unknown = || format!("{name} has not been looked up yet.");
+    let games = {
+        let library = app.rivals.find(site, &name)?.ok_or_else(unknown)?;
+        let ids = library.unstudied(speed.as_deref(), count.min(50), STUDY_PLIES)?;
+        ids.into_iter().filter_map(|id| Some((id, moves_of(&library.get(id).ok()??.game.pgn)?))).collect::<Vec<_>>()
+    };
+    let total = games.iter().map(|(_, setup)| setup.moves.len() + 1).sum();
+    let (mut before, mut finished) = (0, 0);
+    for (id, setup) in games {
+        let positions = setup.moves.len() + 1;
+        let looked = review_moves(&app, setup, STUDY_NODES, stop.clone(), |done, _| {
+            let _ = progress.send(Progress { done: before + done, total });
+        });
+        let result = match looked.await {
+            // What was finished before stays.
+            Err(_) if *stop.borrow() => break,
+            result => result?,
+        };
+        before += positions;
+        let data = serde_json::to_string(&result).map_err(|e| e.to_string())?;
+        app.rivals.find(site, &name)?.ok_or_else(unknown)?.save_review(id, &data, result.white.accuracy, result.black.accuracy)?;
+        finished += 1;
+    }
+    Ok(finished)
+}
+
+/// A game's main line, ready for the engine.
+fn moves_of(pgn: &str) -> Option<Setup> {
+    let tree = parse_game(pgn).ok()?;
+    let moves = tree.mainline().into_iter().skip(1).map(|i| tree.nodes[i].uci.clone()).collect();
+    Some(Setup { fen: tree.nodes[0].fen.clone(), moves, chess960: tree.chess960 })
 }
 
 #[tauri::command]

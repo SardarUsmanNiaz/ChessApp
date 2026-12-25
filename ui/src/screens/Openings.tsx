@@ -1,4 +1,4 @@
-import { BookPlus, Trash2 } from 'lucide-react'
+import { BookPlus, Swords, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { backend, message } from '../lib/backend'
 import { PACKS, type Pack } from '../lib/packs'
@@ -41,7 +41,7 @@ export function Openings() {
 }
 
 function Hub({ cards, reload }: { cards: Card[]; reload: () => void }) {
-  const { tell, leaving, removeSoon, setSession } = useStore()
+  const { tell, leaving, removeSoon, setSession, prepare } = useStore()
   const [gaps, setGaps] = useState<{ side: Side; gap: Gap }[]>([])
   const [asking, setAsking] = useState<{ pack: Pack; lost: PreparedLine[] } | null>(null)
   const today = backend.today()
@@ -70,6 +70,7 @@ function Hub({ cards, reload }: { cards: Card[]; reload: () => void }) {
       tell(message(e), true)
     }
   }
+  const play = (title: string, side: Side, some: PreparedLine[]) => prepare({ book: { kind: 'lines', title, lines: some.map((l) => l.moves) }, side })
   const learn = (l: PreparedLine) => setSession('openings', { kind: 'line', side: l.side, moves: l.moves, name: l.name })
   const shelf = (title: string, about: string, packs: Pack[]) => (
     <section key={title}>
@@ -124,7 +125,7 @@ function Hub({ cards, reload }: { cards: Card[]; reload: () => void }) {
         if (!cards.length) return null
         return (
           <section key={side}>
-            <div className="section-top"><h2>Your lines as {side === 'white' ? 'White' : 'Black'}</h2><button className="btn" onClick={() => prepareLine(side)}>Add your own line</button></div>
+            <div className="section-top"><h2>Your lines as {side === 'white' ? 'White' : 'Black'}</h2><span className="row">{mine.length > 0 && <button className="btn" title="The bot plays into these lines, and you answer from memory" onClick={() => play(`Your lines as ${side === 'white' ? 'White' : 'Black'}`, side, mine)}><Swords size={16} />Try them against a bot</button>}<button className="btn" onClick={() => prepareLine(side)}>Add your own line</button></span></div>
             {mine.length ? (
               <div className="prepared-lines">
                 {mine.map((l) => {
@@ -135,8 +136,9 @@ function Hub({ cards, reload }: { cards: Card[]; reload: () => void }) {
                       <Diagram fen={end.fen} side={side} last={end.last} />
                       <span><strong>{l.name}</strong><small>{written(l.moves)}</small>
                         <span className="gauge" title="How well you know it"><i style={{ width: `${known * 100}%` }} /></span></span>
+                      <span className="tools"><button className="btn plain" title="Play this line against a bot" onClick={(e) => { e.stopPropagation(); play(l.name, side, [l]) }}>Play it</button>
                       <button className="btn plain" onClick={(e) => { e.stopPropagation(); prepareLine(side, l.moves) }}>Extend</button>
-                      <button className="icon-btn" title="Remove this line" onClick={(e) => { e.stopPropagation(); removeSoon(key(l), `Removed ${l.name}.`, () => Promise.all(l.own.map(backend.deleteCard))) }}><Trash2 size={16} /></button>
+                      <button className="icon-btn" title="Remove this line" onClick={(e) => { e.stopPropagation(); removeSoon(key(l), `Removed ${l.name}.`, () => Promise.all(l.own.map(backend.deleteCard))) }}><Trash2 size={16} /></button></span>
                     </div>
                   )
                 })}

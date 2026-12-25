@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CLASSES } from '../lib/classes'
 import { sounds } from '../lib/sound'
 import type { MoveClass, MoveInfo, Side } from '../lib/types'
-import { reconcile, type Piece } from './pieces'
+import { placement, reconcile, type Piece } from './pieces'
+import { premoveTargets, type Premove } from './premoves'
 import { arrowPoints, DARK, FILES, placeOf } from './shapes'
 import { matchTyped } from './typing'
 
@@ -21,6 +22,10 @@ interface Props {
   pieceSet: string
   coordinates: boolean
   onMove: (uci: string) => void
+  /** Lets this side choose its next move while the other one is thinking. */
+  premovable?: Side | null
+  premove?: Premove | null
+  onPremove?: (premove: Premove | null) => void
   /** For exercises that ask for a square instead of a move. */
   onSquare?: (square: string) => void
 }
@@ -28,7 +33,7 @@ interface Props {
 const GLIDE = 170
 
 export function Board(props: Props) {
-  const { fen, orientation, moves, movable, lastMove, check, arrows = [], badge, pieceSet, coordinates, onMove, onSquare } = props
+  const { fen, orientation, moves, movable, lastMove, check, arrows = [], badge, pieceSet, coordinates, onMove, onSquare, premovable, premove, onPremove } = props
   const board = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState(0)
@@ -41,6 +46,8 @@ export function Board(props: Props) {
   const drag = useRef<{ square: string; element: HTMLElement; wasSelected: boolean; moved: boolean; x: number; y: number } | null>(null)
   const drawing = useRef<string | null>(null)
   const droppedAt = useRef<string | null>(null)
+  /** The kind of piece chosen while it is not yet this side's turn. */
+  const held = useRef<string | null>(null)
 
   useLayoutEffect(() => {
     const box = frame.current!
@@ -57,7 +64,8 @@ export function Board(props: Props) {
 
   useLayoutEffect(() => {
     setPieces((shown) => reconcile(shown, fen))
-    setSelected(null)
+    // Someone about to move in advance keeps hold of their piece when the other side moves.
+    setSelected((s) => (s && held.current && placement(fen).get(s) === held.current ? s : null))
     setPromoting(null)
     setDrawn([])
     setTyped('')
@@ -78,10 +86,17 @@ export function Board(props: Props) {
   const turn: Side = fen.split(' ')[1] === 'w' ? 'white' : 'black'
   const canMove = movable === 'both' || movable === turn
   const bySquare = useMemo(() => new Map(pieces.map((p) => [p.square, p.kind])), [pieces])
+  const early = !canMove && premovable && premovable !== turn ? premovable : null
   const targets = selected && canMove ? moves.filter((m) => m.from === selected) : []
+  const reach = useMemo(() => (selected && early ? premoveTargets(fen, selected) : []), [selected, early, fen])
   const king = check ? pieces.find((p) => p.kind === (turn === 'white' ? 'wK' : 'bK'))?.square : null
 
   const attempt = (from: string, to: string) => {
+    if (early) {
+      if (!premoveTargets(fen, from).includes(to)) return false
+      onPremove?.({ from, to })
+      return true
+    }
     // Castling also accepts the king being dropped on its own rook.
     const found = moves.filter((m) => m.from === from && (m.to === to || (m.castle && m.uci.slice(2, 4) === to)))
     if (found.length > 1 && found[0]!.promotion) {
@@ -97,18 +112,21 @@ export function Board(props: Props) {
     const square = squareAt(e.clientX, e.clientY)
     if (!square || promoting) return
     if (e.button === 2) {
+      if (premove) return onPremove?.(null)
       drawing.current = square
       return
     }
     if (e.button !== 0) return
     if (onSquare) return onSquare(square)
     setDrawn([])
-    if (selected && selected !== square && canMove && attempt(selected, square)) {
+    if (premove) onPremove?.(null)
+    if (selected && selected !== square && (canMove || early) && attempt(selected, square)) {
       setSelected(null)
       return
     }
     const kind = bySquare.get(square)
-    const mine = kind && canMove && kind[0] === turn[0]
+    const mine = kind && (canMove || early) && kind[0] === (early ?? turn)[0]
+    held.current = mine && early ? kind : null
     if (!mine) {
       setSelected(null)
       return
@@ -121,14 +139,14 @@ export function Board(props: Props) {
   }
 
   const move = (e: React.PointerEvent) => {
-    const held = drag.current
-    if (!held) return
-    if (!held.moved && Math.hypot(e.clientX - held.x, e.clientY - held.y) < 4) return
-    held.moved = true
+    const grip = drag.current
+    if (!grip) return
+    if (!grip.moved && Math.hypot(e.clientX - grip.x, e.clientY - grip.y) < 4) return
+    grip.moved = true
     const box = board.current!.getBoundingClientRect()
     const unit = box.width / 8
-    held.element.classList.add('held')
-    held.element.style.transform = `translate(${e.clientX - box.left - unit / 2}px, ${e.clientY - box.top - unit / 2}px)`
+    grip.element.classList.add('held')
+    grip.element.style.transform = `translate(${e.clientX - box.left - unit / 2}px, ${e.clientY - box.top - unit / 2}px)`
     setHover(squareAt(e.clientX, e.clientY))
   }
 
@@ -144,20 +162,26 @@ export function Board(props: Props) {
       })
       return
     }
-    const held = drag.current
+    const grip = drag.current
     drag.current = null
     setHover(null)
-    if (!held) return
-    held.element.classList.remove('held')
-    held.element.style.transform = held.element.dataset.home!
-    if (!held.moved) {
-      if (held.wasSelected) setSelected(null)
+    if (!grip) return
+    grip.element.classList.remove('held')
+    grip.element.style.transform = grip.element.dataset.home!
+    if (!grip.moved) {
+      if (grip.wasSelected) setSelected(null)
       return
     }
     const to = squareAt(e.clientX, e.clientY)
-    if (to && to !== held.square) {
+    if (to && to !== grip.square) {
+      if (early) {
+        // The piece goes back until it is really its turn.
+        if (attempt(grip.square, to)) setSelected(null)
+        else sounds.illegal()
+        return
+      }
       droppedAt.current = to
-      if (!attempt(held.square, to)) {
+      if (!attempt(grip.square, to)) {
         droppedAt.current = null
         sounds.illegal()
       }
@@ -179,6 +203,13 @@ export function Board(props: Props) {
   }
   const ranks = white ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8]
   const files = white ? [...FILES] : [...FILES].reverse()
+
+  useEffect(() => {
+    if (!premove) return
+    const press = (e: KeyboardEvent) => { if (e.key === 'Escape') onPremove?.(null) }
+    window.addEventListener('keydown', press)
+    return () => window.removeEventListener('keydown', press)
+  }, [premove, onPremove])
 
   // Moves can be typed, as in "Nf3" or "exd5".
   useEffect(() => {
@@ -206,7 +237,7 @@ export function Board(props: Props) {
     <div className="board-frame" ref={frame}>
       <div
         ref={board}
-        className={`board ${canMove ? 'live' : ''} ${onSquare ? 'asking' : ''}`}
+        className={`board ${canMove || early ? 'live' : ''} ${onSquare ? 'asking' : ''}`}
         style={{ width: size, height: size }}
         onPointerDown={down}
         onPointerMove={move}
@@ -220,7 +251,9 @@ export function Board(props: Props) {
         {lastMove && [mark(lastMove.from, 'last'), mark(lastMove.to, 'last')]}
         {selected && mark(selected, 'chosen')}
         {king && mark(king, 'check')}
-        {hover && targets.some((m) => m.to === hover) && mark(hover, 'over')}
+        {premove && [mark(premove.from, 'pre'), mark(premove.to, 'pre')]}
+        {hover && (targets.some((m) => m.to === hover) || reach.includes(hover)) && mark(hover, 'over')}
+        {reach.map((square) => mark(square, bySquare.has(square) ? 'take early' : 'dot early'))}
         {coordinates && ranks.map((r, i) => <span key={r} className={`coord rank ${i % 2 ? 'on-dark' : 'on-light'}`} style={{ top: i * unit }}>{r}</span>)}
         {coordinates && files.map((f, i) => <span key={f} className={`coord file ${i % 2 ? 'on-light' : 'on-dark'}`} style={{ left: (i + 1) * unit }}>{f}</span>)}
         {targets.filter((m, i) => targets.findIndex((o) => o.to === m.to) === i).map((m) => mark(m.to, m.capture ? 'take' : 'dot'))}

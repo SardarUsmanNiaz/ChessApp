@@ -1,5 +1,5 @@
 import { save } from '@tauri-apps/plugin-dialog'
-import { ArrowUpToLine, BookmarkPlus, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Copy, Download, Ellipsis, FlipVertical2, Grid2x2Plus, Power, Swords, Trash2 } from 'lucide-react'
+import { ArrowUpToLine, BookmarkPlus, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Copy, Download, Ellipsis, FlipVertical2, Grid2x2Plus, Power, Swords, Trash2, UserSearch } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Board, type Arrow } from '../board/Board'
 import { backend, message } from '../lib/backend'
@@ -11,11 +11,11 @@ import { START_FEN, nameLine, viewOf, writePgn } from '../lib/rules'
 import { sounds, soundForMove } from '../lib/sound'
 import { useStore } from '../lib/store'
 import { addLine, addMove, header, isMainline, mainline, movesTo, promote, removeFrom, setComment, setGlyph } from '../lib/tree'
-import type { GameRow as Row, GameTree, MoveInfo, Review, ReviewedMove, Side, Theory } from '../lib/types'
+import type { GameRow as Row, GameTree, MoveInfo, Review, ReviewedMove, Side, Site, Theory } from '../lib/types'
 import { BoardTabs } from '../parts/BoardTabs'
 import { Editor } from '../parts/Editor'
 import { Explorer } from '../parts/Explorer'
-import { GameRow } from '../parts/GameRow'
+import { GameRow, rivalOf } from '../parts/GameRow'
 import { Graph } from '../parts/Graph'
 import { Intake } from '../parts/Intake'
 import { Menu } from '../parts/Menu'
@@ -43,7 +43,7 @@ export function Game() {
 }
 
 function Workspace({ onEdit }: { onEdit: (fen: string) => void }) {
-  const { tree, at, review, tab, orientation, settings, row, board, reviewing, startReview, keepGame, playPosition, select, setTree, setTab, flip, tell } = useStore()
+  const { tree, at, review, tab, orientation, settings, row, board, reviewing, startReview, keepGame, playPosition, scout, select, setTree, setTab, flip, tell } = useStore()
   const [engineOn, setEngineOn] = useState(true)
   const progress = reviewing?.board === board ? reviewing : null
   const blank = isBlank({ tree, row })
@@ -170,6 +170,7 @@ function Workspace({ onEdit }: { onEdit: (fen: string) => void }) {
     { label: 'Save as a file', hint: 'PGN', icon: <Download size={16} />, run: () => void exportPgn() },
     { label: row ? 'Already in your games' : 'Keep in your games', icon: <BookmarkPlus size={16} />, run: () => void keepGame(), disabled: Boolean(row) || main.length < 2 },
     { label: 'Play from here', icon: <Swords size={16} />, run: () => playPosition(node.fen, tree.chess960), disabled: !view.moves.length },
+    ...(row?.userColor && (row.game.source === 'chesscom' || row.game.source === 'lichess') ? [{ label: `Prepare for ${rivalOf(row)}`, icon: <UserSearch size={16} />, run: () => scout({ site: row.game.source as Site, name: rivalOf(row), speed: null }) }] : []),
     { label: 'Change the position', icon: <Grid2x2Plus size={16} />, run: () => onEdit(node.fen), disabled: tree.chess960 },
   ]
 

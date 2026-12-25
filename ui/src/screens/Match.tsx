@@ -1,17 +1,21 @@
-import { Flag, Lightbulb, MessageCircle, MessageCircleOff, Undo2 } from 'lucide-react'
+import { BookOpen, Flag, Lightbulb, MessageCircle, MessageCircleOff, Undo2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Board, type Arrow } from '../board/Board'
+import { premoveIn, type Premove } from '../board/premoves'
 import { backend, message } from '../lib/backend'
+import { pick, recallText, remark, remembered, repliesIn, type Book, type Slip } from '../lib/book'
 import { SESSA, thinkingTime, type Bot } from '../lib/bots'
 import { against, climb, grainsOf, sessaLevel, type BotGame } from '../lib/climb'
 import { tooFar } from '../lib/guard'
 import { goBack, pack, timeUp, type Help, type MatchSetup } from '../lib/match'
 import { START_FEN, viewOf, writePgn } from '../lib/rules'
+import { opponentOf, place } from '../lib/repertoire'
+import { recordName } from '../lib/scout'
 import { sounds, soundForMove } from '../lib/sound'
 import { useStore } from '../lib/store'
 import { fresh, greeting, leadOf, momentOf, moodOf, openingTitle, speak, type Moment } from '../lib/talk'
 import { addMove, endOf, mainline, movesTo, outcomeOf } from '../lib/tree'
-import type { GameTree, Outcome, Review, Score, Side } from '../lib/types'
+import type { Card, GameTree, Outcome, Review, Score, Side } from '../lib/types'
 import { Figure } from '../parts/Figure'
 import { Grain } from '../parts/Logo'
 import { MoveList } from '../parts/MoveList'
@@ -25,7 +29,6 @@ const REASONS: Record<Outcome, string> = {
   whiteMates: 'by checkmate', blackMates: 'by checkmate', stalemate: 'by stalemate',
   insufficientMaterial: 'neither side can give mate', fiftyMoves: 'by the fifty-move rule', repetition: 'by repetition',
 }
-export const other = (side: Side): Side => (side === 'white' ? 'black' : 'white')
 
 /** How long a bot's words stay when nothing new is said, in plies. */
 const WORDS_STAY = 8
@@ -37,12 +40,30 @@ const TOO_SHORT = 20
 const LONG_THINK = 75_000
 /** Shorter games have nothing to review. */
 const WORTH_REVIEWING = 8
+/** A premove is played this long after the other side's move, in milliseconds, so that the move can be seen. */
+const PREMOVE_PAUSE = 110
+/** Moves played from memory come quickly. */
+const FROM_MEMORY = 500
+
+/** What a bot plays from memory in a position, and what there is to say about it. */
+async function recall(book: Book | undefined, fen: string, side: Side): Promise<{ uci: string; note: string | null } | null> {
+  if (!book) return null
+  if (book.kind === 'lines') {
+    const uci = pick(repliesIn(book.lines, fen))
+    return uci ? { uci, note: null } : null
+  }
+  const moves = await backend.rivalMoves(book.site, book.name, fen, side, book.speed)
+  const uci = pick(moves.map((m) => ({ uci: m.uci, weight: m.white + m.draws + m.black })))
+  return uci ? { uci, note: remark(moves, uci) } : null
+}
 
 interface Props { match: MatchSetup; onLeave: () => void; onAgain: (bot: Bot) => void }
 
 export function Match({ match, onLeave, onAgain }: Props) {
-  const { bot, side, clock, drill } = match
-  const theirs = other(side)
+  const { bot, side, clock, drill, book } = match
+  const lines = book?.kind === 'lines' ? book.lines : null
+  const called = bot.rival ? 'The bot' : bot.name
+  const theirs = opponentOf(side)
   const { settings, change, tell, setAside } = useStore()
   const [tree, setTree] = useState(match.tree)
   const [shown, setShown] = useState<number | null>(null) // looking back at an earlier move
@@ -51,7 +72,11 @@ export function Match({ match, onLeave, onAgain }: Props) {
   const [hint, setHint] = useState<Arrow | null>(null)
   const [veil, setVeil] = useState(true)
   const [left, setLeft] = useState(match.left ?? { white: clock.base, black: clock.base })
-  const [doubt, setDoubt] = useState(false) // "Are you sure?" is waiting for an answer
+  /** A question that waits for an answer: a big mistake, or a move that leaves the prepared line. */
+  const [doubt, setDoubt] = useState<{ prepared: string | null } | null>(null)
+  const [premove, setPremove] = useState<Premove | null>(null)
+  const [memory, setMemory] = useState<string | null>(null) // what is known about a rival's last move
+  const slips = useRef<Slip[]>([])
   const [news, setNews] = useState<News | null>(null)
   const turnBegan = useRef(Date.now())
   const warned = useRef(false)
@@ -71,7 +96,7 @@ export function Match({ match, onLeave, onAgain }: Props) {
   const seated = useRef(true)
   useEffect(() => { seated.current = true; return () => { seated.current = false } }, [])
   const say = useCallback((moment: Moment, ply: number) => {
-    if (drill || !seated.current || !useStore.getState().settings.talk) return
+    if (drill || bot.rival || !seated.current || !useStore.getState().settings.talk) return
     const text = speak(bot.id, moment, ply, chat.current)
     if (!text) return
     const { lines, kinds } = chat.current
@@ -88,7 +113,7 @@ export function Match({ match, onLeave, onAgain }: Props) {
     let current = true
     backend.botGames().then((games) => {
       before.current = games
-      if (current && match.tree.nodes.length === 1) say({ kind: greeting(against(games, bot.name)) }, 0)
+      if (current && match.tree.nodes.length === 1) say({ kind: greeting(against(games, recordName(bot))) }, 0)
     }, () => {})
     return () => { current = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -116,7 +141,8 @@ export function Match({ match, onLeave, onAgain }: Props) {
   const finish = useCallback((outcome: End, final: GameTree) => {
     setEnd(outcome)
     setHint(null)
-    setDoubt(false)
+    setDoubt(null)
+    setPremove(null)
     const mine = won(outcome.result)
     const drawn = outcome.result === '1/2-1/2'
     const passed = mine || (drill?.goal === 'draw' && drawn)
@@ -124,11 +150,11 @@ export function Match({ match, onLeave, onAgain }: Props) {
     if (drill && passed) backend.recordRun(`drill:${drill.id}`, 1).catch((e) => tell(message(e), true))
     if (endOf(final, 0) === 0 || drill) return
     setTimeout(() => say({ kind: mine ? 'beaten' : drawn ? 'draw' : outcome.reason === 'you resigned' ? 'resigned' : 'won' }, 9999), 700)
-    const names = { [side]: 'You', [theirs]: bot.name } as Record<Side, string>
+    const names = { [side]: 'You', [theirs]: recordName(bot) } as Record<Side, string>
     const day = new Date(match.started)
     const used = [...help.current].join(', ')
     const headers: [string, string][] = [
-      ['Event', 'Game against a bot'], ['Site', 'Sessa Chess'], ['Date', `${day.getFullYear()}.${String(day.getMonth() + 1).padStart(2, '0')}.${String(day.getDate()).padStart(2, '0')}`],
+      ['Event', lines ? 'Opening practice' : 'Game against a bot'], ['Site', 'Sessa Chess'], ['Date', `${day.getFullYear()}.${String(day.getMonth() + 1).padStart(2, '0')}.${String(day.getDate()).padStart(2, '0')}`],
       ['White', names.white], ['Black', names.black], ['Result', outcome.result], [side === 'white' ? 'BlackElo' : 'WhiteElo', String(bot.rating)],
       ...(used ? [['Help', used[0]!.toUpperCase() + used.slice(1)] as [string, string]] : []), ...final.headers,
     ]
@@ -140,8 +166,9 @@ export function Match({ match, onLeave, onAgain }: Props) {
       setSaved(id)
       useStore.setState((s) => ({ libraryVersion: s.libraryVersion + 1 }))
       const games = await backend.botGames()
-      // A game from a position of your own is not among them.
+      // A game from a position of your own is not among them, and neither is opening practice.
       if (!games.some((g) => g.id === id)) return
+      if (bot.rival) return
       const [was, is] = [climb(before.current), climb(games)]
       const level = bot.id === SESSA.id ? sessaLevel(games, useStore.getState().settings.rating) : null
       setNews({ gained: is.grains - was.grains, total: is.grains, next: is.next, level, helped: mine && Boolean(used) && !was.beaten.has(bot.id) })
@@ -165,7 +192,7 @@ export function Match({ match, onLeave, onAgain }: Props) {
   }, [node.fen])
   const passed = end && drill && (drill.goal === 'draw' ? end.result === '1/2-1/2' : won(end.result))
 
-  const winFor = (winner: Side, reason: string): End => ({ result: winner === 'white' ? '1-0' : '0-1', title: winner === side ? 'You won' : `${bot.name} won`, reason })
+  const winFor = (winner: Side, reason: string): End => ({ result: winner === 'white' ? '1-0' : '0-1', title: winner === side ? 'You won' : `${called} won`, reason })
 
   const commit = useCallback((uci: string) => {
     const added = addMove(tree, tip, uci)
@@ -200,6 +227,28 @@ export function Match({ match, onLeave, onAgain }: Props) {
     if (guarded && turn === side) known.current = { fen: node.fen, score: worth(250_000) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [node.fen, guarded])
+  // Prepared moves that are due count as practised when they are played in a game, once each.
+  const cards = useRef<Promise<Card[]> | null>(null)
+  const answered = useRef(new Set<number>())
+  useEffect(() => { if (lines) cards.current = backend.cards('opening', true).catch(() => []) }, [lines])
+  /** Looks at the player's last move: what they had prepared instead, or null if there is nothing to say. */
+  const leftLine = () => {
+    if (!lines || node.parent === null || trusted.current === node.fen) return null
+    const from = tree.nodes[node.parent]!.fen
+    const prepared = repliesIn(lines, from)
+    if (!prepared.length) return null
+    const right = prepared.some((m) => m.uci === node.uci)
+    void cards.current?.then((all) => {
+      const card = all.find((c) => c.side === side && place(c.fen) === place(from))
+      if (!card || answered.current.has(card.id)) return
+      answered.current.add(card.id)
+      backend.answerCard(card.id, right).catch((e) => tell(message(e), true))
+    })
+    if (right) return null
+    const { san } = viewOf(from).moves.find((m) => m.uci === prepared[0]!.uci)!
+    slips.current.push({ move: Math.ceil(node.ply / 2), played: node.san, prepared: san })
+    return san
+  }
   /** Whether the player's last move throws a lot away. */
   const doubtful = async () => {
     const was = known.current
@@ -215,17 +264,42 @@ export function Match({ match, onLeave, onAgain }: Props) {
   useEffect(() => {
     if (end || turn === side || doubt) return
     let current = true
-    const pause = drill ? 300 : thinkingTime(view.moves.length, node.ply, timed ? left[turn] : null)
+    const prepared = leftLine()
+    if (prepared) { setDoubt({ prepared }); sounds.doubt(); return }
+    const wait = (time: number) => new Promise((r) => setTimeout(r, time))
+    const began = Date.now()
     const ask = () => backend.botMove(setup, bot.mind, settings.rating)
     const stop = doubtful()
-    void stop.then((yes) => { if (yes && current) { setDoubt(true); sounds.doubt() } })
-    Promise.all([ask().catch(ask), stop, new Promise((r) => setTimeout(r, pause))]).then(
-      ([uci, stopped]) => { if (current && !stopped) commitRef.current(uci) },
+    void stop.then((yes) => { if (yes && current) { setDoubt({ prepared: null }); sounds.doubt() } })
+    const choose = async () => {
+      const known = await recall(book, node.fen, turn).catch(() => null)
+      const pause = drill ? 300 : thinkingTime(view.moves.length, node.ply, timed ? left[turn] : null)
+      const uci = known?.uci ?? (await ask().catch(ask))
+      await wait((known ? Math.min(pause, FROM_MEMORY) : pause) - (Date.now() - began))
+      return { uci, note: known?.note ?? null }
+    }
+    Promise.all([choose(), stop]).then(
+      ([{ uci, note }, stopped]) => { if (current && !stopped) { setMemory(note ?? (bot.rival ? `This position is new to them, so the bot plays like anyone rated ${bot.rating}.` : null)); commitRef.current(uci) } },
       (e) => { if (current) tell(message(e), true) },
     )
     return () => { current = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [node.fen, end, doubt])
+
+  // A move made in advance, as soon as it is the player's turn.
+  useEffect(() => {
+    if (!premove || turn !== side || end) return
+    const timer = setTimeout(() => {
+      setPremove(null)
+      const uci = premoveIn(view.moves, premove)
+      if (!uci) return
+      // Someone who moves in advance has decided to take the risk.
+      trusted.current = addMove(tree, tip, uci)!.tree.nodes.at(-1)!.fen
+      commitRef.current(uci)
+    }, PREMOVE_PAUSE)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [node.fen, premove, end])
 
   // The clocks. They stand still while a question is open.
   const [, redraw] = useState(0)
@@ -264,7 +338,9 @@ export function Match({ match, onLeave, onAgain }: Props) {
     setSlipped(false)
     setShown(null)
     setHint(null)
-    setDoubt(false)
+    setDoubt(null)
+    setPremove(null)
+    setMemory(null)
     turnBegan.current = Date.now()
   }
   const undo = () => {
@@ -274,14 +350,14 @@ export function Match({ match, onLeave, onAgain }: Props) {
     say({ kind: 'takeback' }, node.ply)
   }
   const thinkAgain = () => {
-    help.current.add('warnings')
+    if (!doubt?.prepared) help.current.add('warnings')
     if (timed) setLeft((l) => ({ ...l, [side]: l[side] - clock.step }))
     rewind(1)
   }
   const playOn = () => {
     trusted.current = node.fen
     turnBegan.current = Date.now()
-    setDoubt(false)
+    setDoubt(null)
   }
   const askHint = async () => {
     help.current.add('hints')
@@ -296,42 +372,49 @@ export function Match({ match, onLeave, onAgain }: Props) {
   const seenView = current ? view : viewOf(seen.fen, tree.chess960)
   const canUndo = !end && movesTo(tree, tip).length >= (turn === side ? 2 : 1)
   const last = seen.uci ? { from: seen.uci.slice(0, 2), to: seen.uci.slice(2, 4) } : null
+  const early = settings.premoves && timed && !drill && !end && !doubt && current ? side : null
   const farewell: Moment | null = end && { kind: end.result === '1/2-1/2' ? 'draw' : won(end.result) ? 'beaten' : 'won' }
   const mood = !drill && !end && tip === 0 && turn === side ? 'pleased' : moodOf(farewell ?? moment, leadOf(node.fen, theirs), !end && turn !== side && !doubt, previous)
   const bar = (s: Side) => (
-    <PlayerBar name={s === side ? 'You' : bot.name} rating={s === side ? null : String(bot.rating)} side={s} fen={seen.fen} pieceSet={settings.pieces}
-      face={s === side ? undefined : <Figure who={bot.id} mood={mood} />}
+    <PlayerBar name={s === side ? 'You' : bot.rival ? recordName(bot) : bot.name} rating={s === side ? null : String(bot.rating)} side={s} fen={seen.fen} pieceSet={settings.pieces}
+      face={s === side ? undefined : <Figure who={bot.id} mood={mood} tag={bot.name[0]} />}
       clock={time(s)} running={!end && s === turn} note={!end && s !== side && s === turn && !timed && !doubt ? 'thinking…' : undefined} />
   )
   const talking = !drill && settings.talk && words && (end || node.ply - words.ply < WORDS_STAY)
-  const ending = end && !drill && saved !== null && mainline(tree).length > WORTH_REVIEWING && <Verdict game={saved} tree={tree} side={side} bot={bot} />
+  const ending = end && !drill && saved !== null && mainline(tree).length > WORTH_REVIEWING && <Verdict game={saved} tree={tree} side={side} called={called} />
+  const recalled = end && lines && tip !== 0 && <p className="news"><BookOpen size={20} /><span>{recallText(remembered(tree, lines, side, slips.current))}</span></p>
+  const inLine = lines && !end && (repliesIn(lines, node.fen).length > 0 || (doubt?.prepared ?? null) !== null)
+  const leave = bot.rival ? 'Back to their games' : lines ? 'Back to your openings' : 'Choose another opponent'
+  const depart = () => { onLeave(); if (bot.rival || lines) useStore.getState().go(bot.rival ? 'scout' : 'openings') }
   return (
     <div className="table">
       <div className="side-board">
         {bar(theirs)}
         <div className="stage" style={{ position: 'relative' }}>
           <Board fen={seen.fen} orientation={side} moves={seenView.moves} check={seenView.check} movable={current && !end && !doubt ? side : null}
-            lastMove={last} arrows={hint && current ? [hint] : []} pieceSet={settings.pieces} coordinates={settings.coordinates} onMove={commit} />
+            lastMove={last} arrows={hint && current ? [hint] : []} pieceSet={settings.pieces} coordinates={settings.coordinates} onMove={commit}
+            premovable={early} premove={current ? premove : null} onPremove={setPremove} />
           {end && veil && (
             <div className="veil" onClick={() => setVeil(false)}>
               <div className="card ending" onClick={(e) => e.stopPropagation()}>
                 <div className="ending-top">
-                  {!drill && <span className="perch"><Figure who={bot.id} mood={mood} /></span>}
+                  {!drill && <span className="perch"><Figure who={bot.id} mood={mood} tag={bot.name[0]} /></span>}
                   <div><h2>{drill ? (passed ? 'You did it' : 'Not this time') : end.title}</h2><p className="quiet">{end.reason[0]!.toUpperCase() + end.reason.slice(1)}</p></div>
                 </div>
                 {news && <NewsLine news={news} bot={bot} />}
+                {recalled}
                 {ending}
                 {saved !== null && <button className="btn main big" onClick={() => void useStore.getState().openGame(saved, true)}>Review game</button>}
                 {news && news.gained > 0 && news.next && <button className="btn" onClick={() => onAgain(news.next!)}>Play {news.next.name} next</button>}
-                <button className={drill ? 'btn main big' : 'btn'} onClick={() => onAgain(bot)}>{drill ? 'Start again' : `Play ${bot.name} again`}</button>
-                <button className="btn plain" onClick={onLeave}>{drill ? 'Back to Learn' : 'Choose another opponent'}</button>
+                <button className={drill ? 'btn main big' : 'btn'} onClick={() => onAgain(bot)}>{drill ? 'Start again' : bot.rival || lines ? 'Play again' : `Play ${bot.name} again`}</button>
+                <button className="btn plain" onClick={drill ? onLeave : depart}>{drill ? 'Back to Learn' : leave}</button>
               </div>
             </div>
           )}
         </div>
         {doubt ? (
-          <div className="player doubt" role="alertdialog" aria-label="Are you sure?">
-            <strong>Are you sure?</strong><span className="grow">That gives a lot away.</span>
+          <div className="player doubt" role="alertdialog" aria-label={doubt.prepared ? 'That leaves your line' : 'Are you sure?'}>
+            <strong>{doubt.prepared ? 'That leaves your line.' : 'Are you sure?'}</strong><span className="grow">{doubt.prepared ? `You prepared ${doubt.prepared}.` : 'That gives a lot away.'}</span>
             <button className="btn small main" autoFocus onClick={thinkAgain}>Take it back</button>
             <button className="btn small" onClick={playOn}>Play it anyway</button>
           </div>
@@ -347,19 +430,20 @@ export function Match({ match, onLeave, onAgain }: Props) {
           </div>
         ) : (
           <div className="seat across">
-            <span className="perch"><Figure who={bot.id} mood={mood} /></span>
+            <span className="perch"><Figure who={bot.id} mood={mood} tag={bot.name[0]} /></span>
             <div>
               <h2>{bot.name} <span className="quiet">{bot.rating}</span></h2>
-              <div aria-live="polite">{talking ? <p key={words.text} className="bubble">{words.text}</p> : <p className="quiet">{bot.about}</p>}</div>
+              <div aria-live="polite">{talking ? <p key={words.text} className="bubble">{words.text}</p> : <p className="quiet">{(!end && memory) || bot.about}</p>}</div>
             </div>
-            <button className="icon-btn hush" title={settings.talk ? 'Ask for quiet' : 'Let the bots talk'} onClick={() => change({ talk: !settings.talk })}>{settings.talk ? <MessageCircle size={16} /> : <MessageCircleOff size={16} />}</button>
+            {!bot.rival && <button className="icon-btn hush" title={settings.talk ? 'Ask for quiet' : 'Let the bots talk'} onClick={() => change({ talk: !settings.talk })}>{settings.talk ? <MessageCircle size={16} /> : <MessageCircleOff size={16} />}</button>}
           </div>
         )}
-        {end && !veil && ending && <div className="after"><h3>{end.title} {end.reason}</h3>{ending}</div>}
+        {lines && !end && <p className="in-line"><BookOpen size={16} />{inLine ? book!.kind === 'lines' && book!.title : 'Your line ends here. From now on you both think for yourselves.'}</p>}
+        {end && !veil && ending && <div className="after"><h3>{end.title} {end.reason}</h3>{recalled}{ending}</div>}
         <div className="panel-body"><MoveList tree={tree} at={looking} review={null} onPick={(id) => setShown(id === tip ? null : id)} /></div>
         <div className="transport">
           {end && drill ? <><button className="btn main grow" onClick={() => onAgain(bot)}>Start again</button><button className="btn" onClick={onLeave}>Back to Learn</button></> : end ? (
-            <><button className="btn main grow" disabled={saved === null} onClick={() => saved !== null && void useStore.getState().openGame(saved, true)}>Review game</button><button className="btn" onClick={onLeave}>New game</button></>
+            <><button className="btn main grow" disabled={saved === null} onClick={() => saved !== null && void useStore.getState().openGame(saved, true)}>Review game</button><button className="btn" onClick={bot.rival || lines ? depart : onLeave}>{bot.rival || lines ? leave : 'New game'}</button></>
           ) : (
             <>
               <button className="btn grow" disabled={!canUndo} onClick={undo}><Undo2 size={17} />Take back</button>
@@ -388,7 +472,7 @@ function NewsLine({ news, bot }: { news: News; bot: Bot }) {
 const verdicts = new Map<number, Promise<Review>>()
 
 /** Reviews a game as soon as it is over: how well both played, and where it was decided. */
-function Verdict({ game, tree, side, bot }: { game: number; tree: GameTree; side: Side; bot: Bot }) {
+function Verdict({ game, tree, side, called }: { game: number; tree: GameTree; side: Side; called: string }) {
   const { settings, openGame } = useStore()
   const [review, setReview] = useState<Review | null>(null)
   const [share, setShare] = useState<number | null>(0)
@@ -409,7 +493,7 @@ function Verdict({ game, tree, side, bot }: { game: number; tree: GameTree; side
   const number = (s: Side) => (review[s].accuracy === null ? '–' : `${Math.round(review[s].accuracy)}%`)
   return (
     <div className="outcome">
-      <dl><div><dt>Your accuracy</dt><dd>{number(side)}</dd></div><div><dt>{bot.name}’s</dt><dd>{number(other(side))}</dd></div></dl>
+      <dl><div><dt>Your accuracy</dt><dd>{number(side)}</dd></div><div><dt>{called}’s</dt><dd>{number(opponentOf(side))}</dd></div></dl>
       <p>{review.summary} {review.turningPoint !== null && <button className="link" onClick={() => void openGame(game, true, review.turningPoint! + 1)}>Show me</button>}</p>
     </div>
   )

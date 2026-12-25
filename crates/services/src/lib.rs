@@ -5,5 +5,6 @@ pub mod engine;
 pub mod library;
 pub mod online;
 pub mod review_job;
+pub mod scout;
 pub mod sync;
 pub mod training;

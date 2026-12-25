@@ -17,6 +17,7 @@ import { Library } from './screens/Library'
 import { Openings } from './screens/Openings'
 import { Play } from './screens/Play'
 import { Puzzles } from './screens/Puzzles'
+import { Scout } from './screens/Scout'
 import { Settings } from './screens/Settings'
 
 const PLACES: [Screen, string, typeof House][] = [
@@ -29,7 +30,7 @@ const PLACES: [Screen, string, typeof House][] = [
   ['library', 'Games', Books],
   ['insights', 'Insights', ChartSpline],
 ]
-const SCREENS = { home: Home, play: Play, game: Game, library: Library, puzzles: Puzzles, learn: Learn, openings: Openings, insights: Insights, settings: Settings }
+const SCREENS = { home: Home, play: Play, scout: Scout, game: Game, library: Library, puzzles: Puzzles, learn: Learn, openings: Openings, insights: Insights, settings: Settings }
 
 export function App() {
   const { screen, go, notice, settings, aside } = useStore()
@@ -81,9 +82,12 @@ export function App() {
   }, [])
 
   const Current = SCREENS[screen]
+  const [visit, setVisit] = useState(0)
   // Choosing the place you are already in goes back to its front page.
   const again = (place: Screen) => {
     if (place === screen && (place === 'puzzles' || place === 'learn' || place === 'openings')) useStore.getState().setSession(place, null)
+    // From a game that is over, back to choosing an opponent.
+    if (place === 'play' && place === screen && !aside) setVisit(visit + 1)
     go(place)
   }
   return (
@@ -91,12 +95,12 @@ export function App() {
       <nav className="rail" aria-label="Main">
         <Logo className="logo" />
         {PLACES.map(([place, label, Icon]) => (
-          <button key={place} aria-current={screen === place || undefined} onClick={() => again(place)} title={place === 'play' && aside ? 'Your game is waiting' : undefined}><Icon size={21} strokeWidth={1.8} /><span>{label}</span>{place === 'play' && aside && screen !== 'play' && <i className="waiting" />}</button>
+          <button key={place} aria-current={screen === place || (screen === 'scout' && place === 'play') || undefined} onClick={() => again(place)} title={place === 'play' && aside ? 'Your game is waiting' : undefined}><Icon size={21} strokeWidth={1.8} /><span>{label}</span>{place === 'play' && aside && screen !== 'play' && <i className="waiting" />}</button>
         ))}
         <button className="end" onClick={() => setSearching(true)} title="Ctrl+K"><Search size={21} strokeWidth={1.8} /><span>Search</span></button>
         <button aria-current={screen === 'settings' || undefined} onClick={() => go('settings')} title={newer ? `Version ${newer.version} is here` : undefined}><Cog size={21} strokeWidth={1.8} /><span>Settings</span>{newer && screen !== 'settings' && <i className="waiting" />}</button>
       </nav>
-      <main className="screen" key={screen}><Current /></main>
+      <main className="screen" key={`${screen} ${visit}`}><Current /></main>
       {searching && <Palette onClose={() => setSearching(false)} />}
       {notice && <div className={`notice ${notice.bad ? 'bad' : ''}`} role="status">{notice.text}{notice.undo && <button onClick={notice.undo}>Undo</button>}</div>}
     </div>

@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, test } from 'vitest'
 import { atLevel, BOTS, CLOCKS } from './bots'
 import { goBack, pack, timeUp, unpack } from './match'
 import { loadRulesFromBytes } from './rules'
+import { rivalBot } from './scout'
 import { addLine, endOf, movesTo, newTree } from './tree'
 
 beforeAll(() => {
@@ -45,6 +46,18 @@ describe('a game put aside', () => {
     expect(unpack(text)!.match.help).toEqual(['hints'])
     const { help: _, ...older } = JSON.parse(text) as { help: string[] }
     expect(unpack(JSON.stringify(older))!.match.help).toEqual([])
+  })
+  test('against a rival comes back with their name, level and openings', () => {
+    const { tree } = addLine(newTree(), 0, ['e2e4'])
+    const book = { kind: 'rival' as const, site: 'lichess' as const, name: 'Pip', speed: 'blitz' }
+    const back = unpack(pack({ ...match(), bot: rivalBot('lichess', 'Pip', 1720), book }, tree, { white: 0, black: 0 }))!
+    expect(back.match.bot).toEqual(rivalBot('lichess', 'Pip', 1720))
+    expect(back.match.book).toEqual(book)
+  })
+  test('from an opening practice comes back with the prepared lines', () => {
+    const { tree } = addLine(newTree(), 0, ['e2e4'])
+    const book = { kind: 'lines' as const, title: 'Caro-Kann', lines: [['e2e4', 'c7c6']] }
+    expect(unpack(pack({ ...match(), book }, tree, { white: 0, black: 0 }))!.match.book).toEqual(book)
   })
   test('is ignored when it cannot be read', () => {
     for (const broken of ['', 'null', '{"bot":"nobody"}', 'not json']) expect(unpack(broken)).toBeNull()

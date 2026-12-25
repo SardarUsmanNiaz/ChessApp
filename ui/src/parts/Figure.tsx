@@ -95,6 +95,12 @@ const LOOKS: Record<string, Look> = {
     body: <><path d="M36 124c2-20 11-32 24-32s22 12 24 32z" fill="#e9e2cb" /><path d="M42 111c6 4 12 4 18 0 6 4 12 4 18 0M45 101c5 3 10 3 15 0 5 3 10 3 15 0" stroke="#b9c3b1" strokeWidth="1.800" fill="none" strokeLinecap="round" /><path d="M21 106c4 3 8 3 11 0M88 106c4 3 8 3 11 0" stroke="#38616a" strokeWidth="1.800" fill="none" strokeLinecap="round" /></>,
     over: <><path d="M36 66c6 12 14 16 24 16s18-4 24-16c-6 5-14 7-24 7s-18-2-24-7z" fill="#dfe3cf" opacity=".9" /><path d="M45 34c5-3 9-3 14 0M61 34c5-3 9-3 14 0M53 28c5-3 9-3 14 0" stroke="#38616a" strokeWidth="1.700" fill="none" strokeLinecap="round" opacity=".75" /></>,
   },
+  // Someone from outside the workshop: turned, but not painted.
+  rival: {
+    wood: 'beech', cloth: '#d6a970', brow: '#8a5a2c',
+    body: <g stroke="#a56d3b" strokeWidth="1.500" fill="none" opacity=".6"><path d="M16 104c14-8 30-11 44-11s30 3 44 11M12 114c15-7 32-10 48-10s33 3 48 10" /></g>,
+    over: <g stroke="#a56d3b" strokeWidth="1.500" fill="none" opacity=".55" strokeLinecap="round"><path d="M36 37c7-5 15-7.500 24-7.500S77 32 84 37M42 29.500c5-3 11-4.500 18-4.500s13 1.500 18 4.500" /></g>,
+  },
   sessa: {
     wood: 'cherry', cloth: '#1f4a40', brow: '#efe9da', mouth: 74,
     behind: <path d="M60 12C32 12 22 34 24 62c1 14 6 24 14 30h44c8-6 13-16 14-30 2-28-8-50-36-50z" fill="#17362f" />,
@@ -139,7 +145,8 @@ function useBlink() {
   return eyes
 }
 
-export function Figure({ who, mood = 'calm' }: { who: string; mood?: Mood }) {
+/** `tag` is the letter on the name tag of someone who has no face of their own here. */
+export function Figure({ who, mood = 'calm', tag }: { who: string; mood?: Mood; tag?: string }) {
   const look = LOOKS[who] ?? LOOKS.pip!
   const [light, middle, dark] = WOODS[look.wood]
   const id = useId()
@@ -159,6 +166,7 @@ export function Figure({ who, mood = 'calm' }: { who: string; mood?: Mood }) {
         <g clipPath={`url(#${id}b)`}>
           <path d="M12 124c0-26 16-41 48-41s48 15 48 41z" fill={look.cloth} />
           {look.body}
+          {who === 'rival' && <g transform="rotate(-4 60 106)"><rect x="43" y="95" width="34" height="21" rx="3.500" fill={IVORY} stroke="#b99e6d" strokeWidth="1" /><rect x="56" y="92" width="8" height="5" rx="1.500" fill="#8d6a3d" /><text x="60" y="111.500" textAnchor="middle" fontSize="16" fontWeight="700" fill={INK}>{tag?.toUpperCase()}</text></g>}
           <path d="M12 124c0-26 16-41 48-41s48 15 48 41z" fill={`url(#${id}s)`} />
         </g>
         <ellipse cx="60" cy="81.500" rx="17" ry="5.500" fill={dark} />

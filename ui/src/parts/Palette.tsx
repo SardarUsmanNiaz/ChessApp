@@ -22,12 +22,13 @@ export function Palette({ onClose }: { onClose: () => void }) {
     return () => clearTimeout(wait)
   }, [text])
   const actions = useMemo<Action[]>(() => {
-    const { go, practise, newBoard, change, flip } = useStore.getState()
+    const { go, practise, newBoard, change, flip, scout } = useStore.getState()
     const train = (theme: string | null) => () => practise('puzzles', { kind: 'puzzles', theme })
     return [
       { name: 'Solve puzzles', run: train(null) },
       { name: 'Practise your mistakes', run: () => practise('puzzles', { kind: 'mistakes' }) },
       { name: 'Play a bot', hint: `${BOTS[0]!.name} to ${BOTS.at(-1)!.name}`, run: () => go('play') },
+      { name: 'Prepare for an opponent', hint: 'Look up a player', run: () => scout(null) },
       { name: 'New board', hint: 'Ctrl+T', run: newBoard },
       { name: 'Paste a game or position', hint: 'Ctrl+V', run: () => void openCopied() },
       { name: 'Puzzle rush', hint: 'Three minutes', run: () => practise('puzzles', { kind: 'rush', mode: 'rush3', started: Date.now() }) },

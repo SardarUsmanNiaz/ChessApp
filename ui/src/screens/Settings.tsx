@@ -55,6 +55,7 @@ export function Settings() {
         <input className="field" style={{ width: 110 }} type="number" min={400} max={3000} step={50} value={settings.rating} aria-label="Your rating" onChange={(e) => change({ rating: Math.max(100, +e.target.value || 1200) })} />
         <span>Bots talk <small>Only about what happened, never a hint</small></span>{choose('talk', [[true, 'Yes'], [false, 'No']])}
         <span>Warn me <small>“Are you sure?” before a big mistake against a bot</small></span>{choose('guard', [[true, 'Yes'], [false, 'No']])}
+        <span>Premoves <small>In games with a clock, choose your next move while the bot thinks</small></span>{choose('premoves', [[true, 'Yes'], [false, 'No']])}
         <span>New versions <small>The app asks GitHub which version is newest</small></span>
         <div className="row wrap">{choose('updates', [[true, 'Look at each start'], [false, 'Only when I ask']])}{!update && <button className="btn" disabled={looking} onClick={() => void look()}>{looking ? 'Looking…' : 'Look now'}</button>}</div>
       </div>
@@ -64,6 +65,7 @@ export function Settings() {
           <dt>Nf3, exd5, O-O</dt><dd>Type a move to play it</dd>
           <dt>Left, Right</dt><dd>Step through a game</dd>
           <dt>Up, Down</dt><dd>Go to the start or the end</dd>
+          <dt>Escape</dt><dd>Cancel a premove, as a right click does</dd>
           <dt>T</dt><dd>Turn the board</dd>
           <dt>Ctrl+T, Ctrl+W</dt><dd>Open a new board, close this one</dd>
           <dt>Ctrl+Tab</dt><dd>Go to the next open board</dd>

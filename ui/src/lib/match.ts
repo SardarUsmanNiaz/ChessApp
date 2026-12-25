@@ -1,7 +1,9 @@
 import { atLevel, BOTS, CLOCKS, SESSA, type Bot } from './bots'
+import type { Book } from './book'
 import type { Drill } from './drills'
 import { addLine, endOf, mainline, movesTo, newTree, removeFrom } from './tree'
-import type { GameTree, Side } from './types'
+import { rivalBot } from './scout'
+import type { GameTree, Side, Site } from './types'
 
 export type Clocks = Record<Side, number>
 export interface MatchSetup {
@@ -10,6 +12,10 @@ export interface MatchSetup {
   left?: Clocks
   /** Help used so far in a game that is picked up again. */
   help?: Help[]
+  /** What the bot plays from memory. */
+  book?: Book
+  /** The moves that were on the board when the game began. */
+  line?: string[]
 }
 
 /** Help the player had. A win with any of it does not count for the climb. */
@@ -30,21 +36,21 @@ export function goBack(tree: GameTree, plies: number): { tree: GameTree; id: num
 }
 
 /** Writes down a game in progress, so it can wait until the player comes back. */
-export function pack({ bot, side, clock, started }: MatchSetup, tree: GameTree, left: Clocks, help: Help[] = []): string {
+export function pack({ bot, side, clock, started, book, line }: MatchSetup, tree: GameTree, left: Clocks, help: Help[] = []): string {
   const { fen } = tree.nodes[0]!
   const clocks = mainline(tree).slice(1).map((id) => tree.nodes[id]!.clock)
-  return JSON.stringify({ bot: bot.id, level: bot.rating, side, clock: clock.label, started, fen, chess960: tree.chess960, moves: movesTo(tree, endOf(tree, 0)), clocks, left, help })
+  return JSON.stringify({ bot: bot.id, level: bot.rating, rival: bot.rival && { site: bot.rival, name: bot.name }, book, line, side, clock: clock.label, started, fen, chess960: tree.chess960, moves: movesTo(tree, endOf(tree, 0)), clocks, left, help })
 }
 
 export function unpack(text: string): { match: MatchSetup; left: Clocks } | null {
   try {
-    const saved = JSON.parse(text) as { bot: string; level?: number; side: Side; clock: string; started: number; fen: string; chess960: boolean; moves: string[]; clocks: (number | null)[]; left: Clocks; help?: Help[] }
-    const bot = saved.bot === SESSA.id && saved.level ? atLevel(saved.level) : BOTS.find((b) => b.id === saved.bot)
+    const saved = JSON.parse(text) as { bot: string; level?: number; side: Side; clock: string; started: number; fen: string; chess960: boolean; moves: string[]; clocks: (number | null)[]; left: Clocks; help?: Help[]; rival?: { site: Site; name: string }; book?: Book; line?: string[] }
+    const bot = saved.rival ? rivalBot(saved.rival.site, saved.rival.name, saved.level ?? 1500) : saved.bot === SESSA.id && saved.level ? atLevel(saved.level) : BOTS.find((b) => b.id === saved.bot)
     const clock = CLOCKS.find((c) => c.label === saved.clock)
     if (!bot || !clock) return null
     const { tree } = addLine(newTree(saved.fen, saved.chess960), 0, saved.moves)
     const nodes = tree.nodes.map((n, i) => (i ? { ...n, clock: saved.clocks[i - 1] ?? null } : n))
-    return { match: { bot, side: saved.side, clock, started: saved.started, help: saved.help ?? [], tree: { ...tree, nodes } }, left: saved.left }
+    return { match: { bot, side: saved.side, clock, started: saved.started, help: saved.help ?? [], book: saved.book, line: saved.line, tree: { ...tree, nodes } }, left: saved.left }
   } catch {
     return null
   }

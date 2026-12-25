@@ -295,7 +295,8 @@ impl Library {
         self.db.query_row(&sql, [id], read_row).optional().map_err(fail)
     }
 
-    /// Every finished game against a bot, oldest first. Games from a position the player set up are left out.
+    /// Every finished game against a bot, oldest first. Games from a position the player set up are left out,
+    /// and so is opening practice, which is often over once the opening is.
     pub fn bot_games(&self) -> Result<Vec<BotGame>, String> {
         let sql = "SELECT id, iif(user_color = 'white', black, white), iif(user_color = 'white', black_rating, white_rating),
                 CASE result WHEN '1/2-1/2' THEN 0.5 WHEN iif(user_color = 'white', '1-0', '0-1') THEN 1.0 ELSE 0.0 END,
@@ -303,6 +304,7 @@ impl Library {
             FROM games
             WHERE source = 'bot' AND user_color IS NOT NULL AND result <> '*'
                 AND (instr(pgn, '[FEN \"') = 0 OR instr(pgn, '[Variant \"Chess960') > 0)
+                AND instr(pgn, '[Event \"Opening practice\"') = 0
             ORDER BY played_at, id";
         let mut query = self.db.prepare(sql).map_err(fail)?;
         let games = query.query_map([], |r| {

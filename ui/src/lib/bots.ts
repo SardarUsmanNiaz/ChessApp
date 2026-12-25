@@ -1,6 +1,11 @@
 import type { Mind, Style } from './backend'
+import type { Site } from './types'
 
-export interface Bot { id: string; name: string; rating: number; about: string; mind: Mind }
+export interface Bot {
+  id: string; name: string; rating: number; about: string; mind: Mind
+  /** The site of the real player this bot stands in for. */
+  rival?: Site
+}
 
 const human = (rating: number, temperature: number, care = 0, style: Style = {}): Mind => ({ kind: 'human', rating, temperature, care, style })
 

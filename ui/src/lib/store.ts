@@ -2,10 +2,15 @@ import { create } from 'zustand'
 import { backend, message } from './backend'
 import { blankBoard, fits, isBlank, packBoards, titleOf, unpackBoards, type OpenBoard, type Tab } from './boards'
 import { readPgn, writePgn } from './rules'
+import type { Bot } from './bots'
+import type { Book } from './book'
+import type { Target } from './scout'
 import type { Place, Sessions } from './sessions'
 import { setVolume, sounds } from './sound'
 import { endOf, header, mainline } from './tree'
-import type { GameRow, GameTree, Review, Side } from './types'
+import type { GameRow, GameTree, Review, Side, Site } from './types'
+
+export type { Site } from './types'
 
 export interface Settings {
   theme: 'system' | 'dark' | 'light'
@@ -24,16 +29,20 @@ export interface Settings {
   talk: boolean
   /** Ask "Are you sure?" before a big mistake against a bot. */
   guard: boolean
+  /** In games with a clock, choose a move while the other side thinks. */
+  premoves: boolean
 }
+
+/** A game that is about to be set up: what the bot plays from memory, and where it begins. */
+export interface Plan { book: Book; side: Side | null; bot?: Bot; line?: string[] }
 
 const DEFAULTS: Settings = {
   theme: 'system', board: 'baize', pieces: 'staunton', coordinates: true, volume: 0.7,
-  reviewNodes: 700_000, engineLines: 3, chesscom: '', lichess: '', rating: 1200, updates: true, talk: true, guard: true,
+  reviewNodes: 700_000, engineLines: 3, chesscom: '', lichess: '', rating: 1200, updates: true, talk: true, guard: true, premoves: true,
 }
 
-export type Screen = 'home' | 'play' | 'game' | 'puzzles' | 'learn' | 'openings' | 'library' | 'insights' | 'settings'
+export type Screen = 'home' | 'play' | 'scout' | 'game' | 'puzzles' | 'learn' | 'openings' | 'library' | 'insights' | 'settings'
 
-export type Site = 'chesscom' | 'lichess'
 export const SITES: Record<Site, string> = { chesscom: 'Chess.com', lichess: 'Lichess' }
 
 interface Store {
@@ -57,6 +66,10 @@ interface Store {
   sessions: { [P in Place]: Sessions[P] | null }
   /** A position to start the next bot game from. */
   playFrom: { fen: string; chess960: boolean } | null
+  /** A bot game being prepared from an opening or for a rival. */
+  plan: Plan | null
+  /** The opponent who is being looked at; null while choosing one. */
+  scouting: Target | null
   /** An unfinished game against a bot, written down by `pack`; empty when there is none. */
   aside: string
   /** New games so far for each site being synced. */
@@ -87,6 +100,8 @@ interface Store {
   /** Puts the game on the board into the library, with its review. */
   keepGame: () => Promise<void>
   playPosition: (fen: string, chess960: boolean) => void
+  prepare: (plan: Plan) => void
+  scout: (target: Target | null) => void
   setAside: (aside: string) => void
   flip: () => void
   /** Opens a library game, at the given ply. With `begin` it is reviewed straight away if that has not been done. */
@@ -124,6 +139,8 @@ export const useStore = create<Store>((set, get) => ({
   reviewing: null,
   sessions: { puzzles: null, learn: null, openings: null },
   playFrom: null,
+  plan: null,
+  scouting: null,
   aside: '',
   syncing: {},
   libraryVersion: 0,
@@ -285,6 +302,8 @@ export const useStore = create<Store>((set, get) => ({
     }
   },
   playPosition: (fen, chess960) => set({ playFrom: { fen, chess960 }, screen: 'play' }),
+  prepare: (plan) => set({ plan, screen: 'play' }),
+  scout: (scouting) => set({ scouting, screen: 'scout' }),
   setAside: (aside) => {
     if (aside === get().aside) return
     set({ aside })

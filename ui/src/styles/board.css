@@ -13,6 +13,8 @@
 .mark.last { background: rgb(226 185 90 / 48%); }
 .mark.chosen { background: rgb(226 185 90 / 66%); }
 .mark.check { background: radial-gradient(circle, rgb(222 52 32 / 90%) 18%, rgb(222 52 32 / 45%) 55%, transparent 76%); }
+.mark.pre { background: rgb(66 118 190 / 58%); }
+.mark.dot.early::after { background: rgb(40 84 150 / 46%); } .mark.take.early { box-shadow: inset 0 0 0 6px rgb(40 84 150 / 40%); }
 .mark.over { box-shadow: inset 0 0 0 4px rgb(255 255 255 / 72%); }
 .mark.dot::after { content: ''; position: absolute; inset: 35%; border-radius: 50%; background: rgb(15 30 26 / 30%); }
 .mark.take { z-index: 2; border-radius: 50%; box-shadow: inset 0 0 0 6px rgb(15 30 26 / 28%); }

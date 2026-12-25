@@ -38,7 +38,10 @@ export function movesOf(sans: string): string[] {
   return pathTo(tree, id).slice(1).map((i) => tree.nodes[i]!.uci)
 }
 
-const place = (fen: string) => fen.split(' ').slice(0, 4).join(' ')
+export const opponentOf = (side: Side): Side => (side === 'white' ? 'black' : 'white')
+
+/** What makes two positions the same, whatever came before. */
+export const place = (fen: string) => fen.split(' ').slice(0, 4).join(' ')
 
 /** The prepared lines that would be lost by adding new ones, because they answer a position differently. */
 export function replacedBy(cards: Card[], side: Side, lines: string[][]): PreparedLine[] {

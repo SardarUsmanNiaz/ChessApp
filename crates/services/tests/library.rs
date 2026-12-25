@@ -250,6 +250,7 @@ fn remembers_how_games_against_bots_went() {
         against_bot(2, "Otto", "You", "1-0", ""),
         against_bot(3, "Sessa", "You", "1/2-1/2", ""),
         against_bot(4, "You", "Pip", "1-0", "[Help \"Hints\"]\n"),
+        against_bot(8, "You", "Pip", "0-1", "[Event \"Opening practice\"]\n"),
     ], Some("You")).unwrap();
     let games = lib.bot_games().unwrap();
     let seen: Vec<_> = games.iter().map(|BotGame { bot, level, score, helped, .. }| (bot.as_str(), *level, *score, *helped)).collect();

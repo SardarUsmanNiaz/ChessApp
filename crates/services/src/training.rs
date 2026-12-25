@@ -558,14 +558,19 @@ impl Library {
     /// What was played from a position in the library, most popular first. With a side, only
     /// the games the player had that colour in.
     pub fn explore(&self, fen: &str, side: Option<&str>) -> Result<Vec<Explored>, String> {
+        self.explore_at(fen, side, None)
+    }
+
+    /// The same for games of one speed.
+    pub fn explore_at(&self, fen: &str, side: Option<&str>, speed: Option<&str>) -> Result<Vec<Explored>, String> {
         let position = Position::from_fen(fen, false)?;
         let sql = "SELECT m.uci, SUM(g.result = '1-0'), SUM(g.result = '1/2-1/2'), SUM(g.result = '0-1')
             FROM moves_played m JOIN games g ON g.id = m.game_id
-            WHERE m.position = ?1 AND (?2 IS NULL OR g.user_color = ?2)
+            WHERE m.position = ?1 AND (?2 IS NULL OR g.user_color = ?2) AND (?3 IS NULL OR g.speed = ?3)
             GROUP BY m.uci ORDER BY COUNT(*) DESC, m.uci";
         let mut query = self.db.prepare_cached(sql).map_err(fail)?;
         let rows: Vec<(String, u32, u32, u32)> = query
-            .query_map(params![position_key(&position), side], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .query_map(params![position_key(&position), side, speed], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
             .and_then(Iterator::collect)
             .map_err(fail)?;
         Ok(rows

@@ -8,6 +8,7 @@ use chess_services::bots::Maia;
 use chess_services::engine::Engine;
 use chess_services::library::Library;
 use chess_services::online::Online;
+use chess_services::scout::Rivals;
 use chess_services::training::Puzzles;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -24,6 +25,9 @@ pub struct App {
     maia: Arc<Mutex<Option<Maia>>>,
     stop_review: Mutex<watch::Sender<bool>>,
     puzzles: Mutex<Puzzles>,
+    /// Opponents who were looked up, each with a library of their own.
+    rivals: Rivals,
+    stop_look_up: Mutex<watch::Sender<bool>>,
     /// A newer version of the app, once one has been found.
     update: tokio::sync::Mutex<Option<update::Found>>,
     stop_update: Mutex<watch::Sender<bool>>,
@@ -64,6 +68,8 @@ fn prepare(app: &tauri::App, elsewhere: Option<PathBuf>) -> Result<App, Box<dyn 
         maia: Arc::new(Mutex::new(None)),
         stop_review: Mutex::new(watch::channel(false).0),
         puzzles: Mutex::new(Puzzles::open(&resources.join("data").join("puzzles.db"))?),
+        rivals: Rivals::new(data.join("rivals")),
+        stop_look_up: Mutex::new(watch::channel(false).0),
         online: Online::new()?,
         engine_path: resources.join("engine").join("stockfish.exe"),
         maia_path: resources.join("models").join("maia2-rapid.onnx"),
@@ -143,6 +149,14 @@ fn main() {
             commands::read_text_file,
             commands::write_text_file,
             commands::sync_games,
+            commands::look_up,
+            commands::cancel_look_up,
+            commands::rivals,
+            commands::forget_rival,
+            commands::people_met,
+            commands::dossier,
+            commands::rival_moves,
+            commands::study_rival,
             commands::get_setting,
             commands::set_setting,
             commands::next_puzzle,
