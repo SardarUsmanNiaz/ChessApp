@@ -190,7 +190,7 @@ export const useStore = create<Store>((set, get) => ({
         }
         set((s) => ({ batch: s.batch && { ...s.batch, done: i + 1 }, libraryVersion: s.libraryVersion + 1 }))
       }
-      get().tell(`${games.length} games reviewed.`)
+      get().tell(games.length === 1 ? '1 game reviewed.' : `${games.length} games reviewed.`)
     } catch (e) {
       if (get().batch) get().tell(message(e), true)
     } finally {

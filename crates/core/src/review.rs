@@ -322,9 +322,15 @@ fn turning_point(scores: &[Score]) -> Option<usize> {
 fn summarise(scores: &[Score], turning: Option<usize>, moves: &[ReviewedMove], positions: &[Position]) -> String {
     let name = |c: Color| if c == Color::White { "White" } else { "Black" };
     let Some(side) = winner(scores) else {
-        let calm = scores.iter().all(|s| (s.win_chance() - 50.0).abs() < 15.0);
-        let text = if calm { "A balanced game from start to finish." } else { "Both sides had chances, and neither kept a lasting advantage." };
-        return text.into();
+        let ahead = |side: Color| scores.iter().any(|s| s.win_chance_for(side) >= 65.0);
+        return match (ahead(Color::White), ahead(Color::Black)) {
+            (true, true) => "Both sides had chances, and neither kept a lasting advantage.".into(),
+            (false, false) if moves.iter().any(|m| matches!(m.class, MoveClass::Mistake | MoveClass::Blunder | MoveClass::Miss)) => {
+                "Neither side got far ahead, though there were chances.".into()
+            }
+            (false, false) => "A balanced game from start to finish.".into(),
+            (white, _) => format!("{} was ahead for a while, but did not keep it.", name(if white { Color::White } else { Color::Black })),
+        };
     };
     let Some(i) = turning else { return format!("{} was ahead throughout.", name(side)) };
     let ply = positions[i].ply() + 1;

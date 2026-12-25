@@ -10,6 +10,7 @@ import { drawing, fontsFor, HEIGHT, WIDTH, type Alphabet, type Look, type Pictur
 import { CLASS_ORDER } from '../lib/classes'
 import { picturesOf } from '../lib/share'
 import { useStore } from '../lib/store'
+import { mainline } from '../lib/tree'
 import type { GameTree, Review, Side } from '../lib/types'
 
 const FONTS: Record<Alphabet, string> = { latin, 'latin-ext': latinExt, cyrillic, greek }
@@ -61,13 +62,20 @@ async function render(picture: Picture, set: string): Promise<Blob> {
 }
 
 /** Makes a picture of the game, a move or the position. What is shown is exactly what is sent. */
-export function Share({ first, onClose, ...game }: { first: Picture['kind']; tree: GameTree; review: Review | null; at: number; side: Side; opening?: string | null; onClose: () => void }) {
+export function Share({ first, onClose, ...game }: { first: Picture['kind']; tree: GameTree; review: Review | null; at: number; side: Side; onClose: () => void }) {
   const { settings, tell } = useStore()
-  const { tree, review, at, side, opening } = game
+  const { tree, review, at, side } = game
+  const [opening, setOpening] = useState<string | null>(null)
   const [wanted, setKind] = useState(first)
   const [names, setNames] = useState(true)
   const [made, setMade] = useState<{ blob: Blob; address: string } | null>(null)
   const pictures = useMemo(() => picturesOf({ tree, review, at, side, opening, names }), [tree, review, at, side, opening, names])
+  useEffect(() => {
+    if (tree.chess960) return
+    // The whole game's opening, wherever on it the board stands.
+    const moves = mainline(tree).slice(1).map((id) => tree.nodes[id]!.uci)
+    backend.openings({ fen: tree.nodes[0]!.fen, moves, chess960: false }).then((theory) => setOpening(theory.names.findLast(Boolean)?.name ?? null), () => {})
+  }, [tree])
   const kind = pictures[wanted] ? wanted : 'position'
   const picture = pictures[kind]!
   useEffect(() => {

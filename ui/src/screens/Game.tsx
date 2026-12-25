@@ -97,7 +97,7 @@ function Workspace({ onEdit }: { onEdit: (fen: string) => void }) {
   useEffect(() => {
     const press = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.ctrlKey || e.metaKey) return
-      const action = { ArrowLeft: 'back', ArrowRight: 'next', ArrowUp: 'first', ArrowDown: 'last' }[e.key]
+      const action = { ArrowLeft: 'back', ArrowRight: 'next', ArrowUp: 'first', ArrowDown: 'last', Home: 'first', End: 'last' }[e.key]
       if (action) { e.preventDefault(); step(action as 'back') }
       else if (e.key === 't') flip()
     }
@@ -286,7 +286,7 @@ function Workspace({ onEdit }: { onEdit: (fen: string) => void }) {
           <button className="icon-btn" title="Turn the board (T)" onClick={flip}><FlipVertical2 size={18} /></button>
         </div>
       </aside>}
-      {sharing && <Share first={sharing} tree={tree} review={review} at={at} side={orientation} opening={opening?.name ?? row?.opening} onClose={() => setSharing(null)} />}
+      {sharing && <Share first={sharing} tree={tree} review={review} at={at} side={orientation} onClose={() => setSharing(null)} />}
     </>
   )
 }

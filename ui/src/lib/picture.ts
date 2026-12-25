@@ -100,14 +100,15 @@ export function drawing(picture: Picture, look: Look): string {
   const parts = [board(picture, look)]
   let y = EDGE + 26
   if (picture.small) parts.push(write(X, y, safe(cut(picture.small, W, 24, look.measure)), { size: 24, fill: QUIET }))
-  y += 22
+  const big = picture.kind === 'game' ? 46 : 60
+  // Without that line the title starts at the top of the board itself.
+  y += picture.small ? 22 : -18 - big * 0.4
   const colour = (kind: MoveClass) => look.colours?.[kind] ?? '#8f9f8a'
   if (picture.kind === 'move') {
     y += 14
     parts.push(badge(X + 44, y + 44, 44, picture.badge, colour(picture.badge)))
     y += 104
   }
-  const big = picture.kind === 'game' ? 46 : 60
   for (const line of wrap(picture.title, W, big, 2, look.measure, 680)) {
     y += big * 1.12
     parts.push(write(X, y, safe(line), { size: big, weight: 680, flared: true }))

@@ -146,6 +146,20 @@ fn finds_the_turning_point_and_key_moments() {
 }
 
 #[test]
+fn a_game_without_a_winner_is_told_as_it_was() {
+    let story = |second: i32, third: i32| {
+        let scores = [20, 20, second, third, 20];
+        run(START, "e2e4 e7e5 g1f3 b8c6", scores.map(|v| vec![l(Cp(v), "")]).to_vec()).summary
+    };
+    assert_eq!(story(20, 20), "A balanced game from start to finish.");
+    // A mistake here, though not one that decides anything.
+    assert_eq!(story(155, 20), "Neither side got far ahead, though there were chances.");
+    assert_eq!(story(400, 20), "White was ahead for a while, but did not keep it.");
+    assert_eq!(story(-400, 20), "Black was ahead for a while, but did not keep it.");
+    assert_eq!(story(400, -400), "Both sides had chances, and neither kept a lasting advantage.");
+}
+
+#[test]
 fn checkmate_is_a_perfect_final_move() {
     let r = run("6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1", "a1a8", vec![vec![l(Mate(1), "a1a8"), l(Cp(400), "a1a7")], vec![]]);
     assert_eq!(r.scores[1], Won(1));

@@ -44,6 +44,10 @@ describe('the drawing', () => {
     const svg = drawing({ ...game, players: players.map((p) => ({ ...p, accuracy: null })) }, look)
     expect(svg).not.toMatch(/>–<|accuracy/)
   })
+  test('starts at the top of the board, with or without a line above the title', () => {
+    const top = (picture: Picture) => { const [, y, size] = /<text x="890" y="([\d.]+)" font-size="(\d+)"/.exec(drawing(picture, look))!; return Number(y) - Number(size) * 0.72 }
+    for (const small of ['Philidor Defense', '']) expect(Math.abs(top({ ...game, small }) - 88)).toBeLessThan(3)
+  })
   test('is safe with any name', () => {
     const svg = drawing({ ...game, players: [{ ...players[0]!, name: '<b>"A&B"\u0007' }, players[1]!] }, look)
     expect(svg).toContain('&lt;b&gt;&quot;A&amp;B&quot;')
