@@ -98,7 +98,7 @@ function Setup({ onStart }: { onStart: (m: MatchSetup) => void }) {
           </div>
           <div className="bots">
             {BOTS.map((b) => (
-              <button key={b.id} className="bot" aria-pressed={b === bot} onClick={() => setChosen(b.id)} onDoubleClick={() => begin(b)}>
+              <button key={b.id} className="bot" aria-label={`${b.name}, ${b.rating}. ${stand(b).replace(/\.$/, '')}. ${beaten.has(b.id) ? 'Beaten' : 'Worth'}, ${grainsOf(b)} ${grainsOf(b) === 1 ? 'grain' : 'grains'}.`} aria-pressed={b === bot} onClick={() => setChosen(b.id)} onDoubleClick={() => begin(b)}>
                 <span className="perch">
                   <Figure who={b.id} mood={b === bot ? 'pleased' : 'calm'} />
                   <span className={`worth ${beaten.has(b.id) ? 'won' : ''}`} title={beaten.has(b.id) ? `You beat ${b.name}` : `Beat ${b.name} without help to earn this`}><Grain size={14} />{grainsOf(b)}</span>

@@ -510,7 +510,7 @@ dependencies = [
 
 [[package]]
 name = "chess-core"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "cozy-chess",
  "serde",
@@ -519,7 +519,7 @@ dependencies = [
 
 [[package]]
 name = "chess-services"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "chess-core",
  "cozy-chess",
@@ -534,7 +534,7 @@ dependencies = [
 
 [[package]]
 name = "chess-wasm"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "chess-core",
  "serde",
@@ -3682,7 +3682,7 @@ dependencies = [
 
 [[package]]
 name = "sessa-chess"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "arboard",
  "chess-core",
