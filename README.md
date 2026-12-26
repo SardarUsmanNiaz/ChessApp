@@ -18,14 +18,20 @@ If Windows says it protected your PC, choose **More info**, then **Run anyway**.
 - **Game review.** Accuracy, move classes, key moments, and the reason behind most mistakes, played out on the board. Then a chance to find the better move yourself. Reasons are only given when they can be checked on the board or in the engine's line.
 - **Analysis.** Stockfish 19 with several lines, variations, notes, a masters explorer and endgame tablebases. Paste a PGN, a FEN or a Lichess link, drop a file on the window, or set up a position by hand. Games open in tabs, like pages in a browser.
 - **Your games.** Sync from Chess.com and Lichess with just a public username, or open PGN files.
-- **Opponents.** Nine bots. Up to 1900 they choose among moves people really play; their ratings are measured, not guessed. Clocks, hints, takebacks and Chess960.
+- **Opponents.** Ten characters who talk about the game without ever giving a move away. Nine to climb, from a beginner to Stockfish, each worth twice the grains of the one before, and Sessa, who always plays at your level. Up to 1900 they choose among moves people really play; their ratings are measured, not guessed. A warning before big mistakes if you like, clocks, premoves, hints, takebacks and Chess960. When a game ends you see at once how well you played and where it was decided.
+- **Prepare for a real opponent.** Look up anyone on Chess.com or Lichess to see how they open and where they lose, then practise against a bot that opens the way they do.
 - **Puzzles.** 92,983 of them, adjusting to your level, by theme or by mate pattern. Rush against the clock, try the ones you missed again, and fix the mistakes from your own games.
 - **Learn.** 24 lessons you play instead of read, board vision exercises, and endings to play out against perfect defence.
-- **Openings.** Seven ready-made repertoires, or your own lines, practised from the first move on spaced repetition. It also shows which moves you keep meeting without an answer.
+- **Openings.** Seven ready-made repertoires, or your own lines, practised from the first move on spaced repetition, or played out against a bot that follows them. It also shows which moves you keep meeting without an answer.
 - **Insights.** What your mistakes are about and what they cost you, how you use your time, and where you lose points by phase and opening.
+- **Pictures to share.** Your best move, or a whole game with both accuracies, copied and ready to paste into a message.
 - **A plan for today.** Your own mistakes, puzzles on what costs you most, and the lesson that goes with it.
 
-Everything runs and stays on your computer. The app goes online only to sync the accounts you enter, to ask Lichess about a position when you use the masters explorer or tablebase, and to ask GitHub whether there is a newer version. You can turn that last one off.
+![Choosing an opponent](docs/play.png)
+
+![A picture made with Share: Morphy’s queen sacrifice](docs/share.png)
+
+Everything runs and stays on your computer. The app goes online only to sync the accounts you enter, to look up an opponent you name, to ask Lichess about a position when you use the masters explorer or tablebase, and to ask GitHub whether there is a newer version. You can turn that last one off.
 
 ## Building it
 
